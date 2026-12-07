@@ -1,0 +1,83 @@
+name: PostgreSQL project validation
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  validate-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: regulatory_analytics
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d regulatory_analytics"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Load synthetic project database
+        run: |
+          psql -h localhost -U postgres -d regulatory_analytics \
+            -v ON_ERROR_STOP=1 \
+            -f database/regulatory_analytics_project.sql
+
+      - name: Verify expected data volumes and relationships
+        run: |
+          psql -h localhost -U postgres -d regulatory_analytics \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          SET search_path TO regops, public;
+
+          DO $$
+          DECLARE
+            n_products integer;
+            n_authorities integer;
+            n_publishers integer;
+            n_submissions integer;
+            n_sequences integer;
+            n_tasks integer;
+            n_orphans integer;
+          BEGIN
+            SELECT COUNT(*) INTO n_products FROM products;
+            SELECT COUNT(*) INTO n_authorities FROM authorities;
+            SELECT COUNT(*) INTO n_publishers FROM publishers;
+            SELECT COUNT(*) INTO n_submissions FROM submissions;
+            SELECT COUNT(*) INTO n_sequences FROM ectd_sequences;
+            SELECT COUNT(*) INTO n_tasks FROM publishing_tasks;
+
+            IF n_products <> 10 THEN RAISE EXCEPTION 'Expected 10 products, found %', n_products; END IF;
+            IF n_authorities <> 10 THEN RAISE EXCEPTION 'Expected 10 authorities, found %', n_authorities; END IF;
+            IF n_publishers <> 20 THEN RAISE EXCEPTION 'Expected 20 publishers, found %', n_publishers; END IF;
+            IF n_submissions <> 700 THEN RAISE EXCEPTION 'Expected 700 submissions, found %', n_submissions; END IF;
+            IF n_sequences <> 1750 THEN RAISE EXCEPTION 'Expected 1750 sequences, found %', n_sequences; END IF;
+            IF n_tasks <> 12250 THEN RAISE EXCEPTION 'Expected 12250 tasks, found %', n_tasks; END IF;
+
+            SELECT COUNT(*) INTO n_orphans
+            FROM ectd_sequences es
+            LEFT JOIN submissions s ON s.submission_id = es.submission_id
+            WHERE s.submission_id IS NULL;
+            IF n_orphans <> 0 THEN RAISE EXCEPTION 'Found % orphan sequences', n_orphans; END IF;
+
+            SELECT COUNT(*) INTO n_orphans
+            FROM validation_attempts va
+            LEFT JOIN ectd_sequences es ON es.sequence_id = va.sequence_id
+            WHERE es.sequence_id IS NULL;
+            IF n_orphans <> 0 THEN RAISE EXCEPTION 'Found % orphan validation attempts', n_orphans; END IF;
+
+            RAISE NOTICE 'Database validation passed: 10 products, 10 authorities, 20 publishers, 700 submissions, 1750 sequences, 12250 tasks.';
+          END $$;
+          SQL
