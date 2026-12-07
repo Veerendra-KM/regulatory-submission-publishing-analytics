@@ -1,0 +1,158 @@
+// Regulatory Submission Tracking & Publishing Analytics
+// Create these measures in Power BI Desktop.
+// Table names below match the PostgreSQL schema and views.
+
+Total Submissions =
+DISTINCTCOUNT ( submissions[submission_id] )
+
+Submitted Submissions =
+CALCULATE (
+    [Total Submissions],
+    submissions[current_status] IN { "Submitted", "Acknowledged" }
+)
+
+Acknowledged Submissions =
+CALCULATE (
+    [Total Submissions],
+    submissions[current_status] = "Acknowledged"
+)
+
+Open Submissions =
+CALCULATE (
+    [Total Submissions],
+    submissions[current_status] IN {
+        "New", "In Progress", "QC", "Publishing",
+        "Validation", "Ready to Submit", "On Hold"
+    }
+)
+
+On-Time Submitted Count =
+CALCULATE (
+    DISTINCTCOUNT ( submissions[submission_id] ),
+    FILTER (
+        submissions,
+        NOT ISBLANK ( submissions[submitted_date] )
+            && submissions[submitted_date] <= submissions[target_date]
+    )
+)
+
+Late Submitted Count =
+CALCULATE (
+    DISTINCTCOUNT ( submissions[submission_id] ),
+    FILTER (
+        submissions,
+        NOT ISBLANK ( submissions[submitted_date] )
+            && submissions[submitted_date] > submissions[target_date]
+    )
+)
+
+On-Time Submission Rate =
+DIVIDE (
+    [On-Time Submitted Count],
+    [On-Time Submitted Count] + [Late Submitted Count]
+)
+
+Average Submission Cycle Days =
+AVERAGEX (
+    FILTER ( submissions, NOT ISBLANK ( submissions[submitted_date] ) ),
+    DATEDIFF ( submissions[received_date], submissions[submitted_date], DAY )
+)
+
+Total eCTD Sequences =
+DISTINCTCOUNT ( ectd_sequences[sequence_id] )
+
+Transmitted Sequences =
+CALCULATE (
+    [Total eCTD Sequences],
+    NOT ISBLANK ( ectd_sequences[transmitted_date] )
+)
+
+Acknowledged Sequences =
+CALCULATE (
+    [Total eCTD Sequences],
+    NOT ISBLANK ( ectd_sequences[acknowledgement_date] )
+)
+
+Sequences With First Validation =
+DISTINCTCOUNT ( v_first_pass_validation[sequence_id] )
+
+First-Pass Passed Sequences =
+CALCULATE (
+    DISTINCTCOUNT ( v_first_pass_validation[sequence_id] ),
+    v_first_pass_validation[validation_result]
+        IN { "Passed", "Passed with Warnings" }
+)
+
+First-Pass Validation Rate =
+DIVIDE ( [First-Pass Passed Sequences], [Sequences With First Validation] )
+
+Total Validation Errors =
+SUM ( validation_attempts[error_count] )
+
+Total Validation Warnings =
+SUM ( validation_attempts[warning_count] )
+
+Average Validation Attempts =
+AVERAGEX (
+    VALUES ( validation_attempts[sequence_id] ),
+    CALCULATE ( COUNTROWS ( validation_attempts ) )
+)
+
+Total Publishing Tasks =
+COUNTROWS ( publishing_tasks )
+
+Completed Publishing Tasks =
+CALCULATE (
+    [Total Publishing Tasks],
+    publishing_tasks[task_status] = "Completed"
+)
+
+Open Publishing Tasks =
+CALCULATE (
+    [Total Publishing Tasks],
+    publishing_tasks[task_status]
+        IN { "Not Started", "In Progress", "Blocked" }
+)
+
+Overdue Publishing Tasks =
+CALCULATE (
+    [Total Publishing Tasks],
+    FILTER (
+        publishing_tasks,
+        publishing_tasks[task_status]
+            IN { "Not Started", "In Progress", "Blocked" }
+            && NOT ISBLANK ( publishing_tasks[due_date] )
+            && publishing_tasks[due_date] < TODAY ()
+    )
+)
+
+Average Completed Task Duration Days =
+AVERAGEX (
+    FILTER (
+        publishing_tasks,
+        NOT ISBLANK ( publishing_tasks[start_date] )
+            && NOT ISBLANK ( publishing_tasks[completion_date] )
+    ),
+    DATEDIFF (
+        publishing_tasks[start_date],
+        publishing_tasks[completion_date],
+        DAY
+    )
+)
+
+Total Rework =
+SUM ( publishing_tasks[rework_count] )
+
+// Date dimension: create as a calculated table.
+// Relate Date[Date] to submissions[received_date].
+Date =
+CALENDAR (
+    MIN ( submissions[received_date] ),
+    MAX ( submissions[received_date] )
+)
+
+// Optional date attributes, create as calculated columns on Date:
+Year = YEAR ( 'Date'[Date] )
+Month Number = MONTH ( 'Date'[Date] )
+Month = FORMAT ( 'Date'[Date], "MMM" )
+Year-Month = FORMAT ( 'Date'[Date], "YYYY-MM" )
