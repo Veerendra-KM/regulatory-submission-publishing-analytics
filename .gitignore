@@ -1,0 +1,16 @@
+# Local environment
+.env
+*.log
+.DS_Store
+Thumbs.db
+
+# PostgreSQL local dumps and backups
+*.dump
+*.backup
+*.bak
+
+# Python / notebook artifacts (if added later)
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
