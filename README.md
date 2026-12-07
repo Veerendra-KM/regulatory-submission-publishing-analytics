@@ -100,3 +100,18 @@ The script drops and recreates the `regops` schema. **Do not run it in a databas
 ## Authoring / portfolio note
 
 Describe this project as a **synthetic regulatory operations analytics prototype**. Do not imply that it is an actual production publishing system or that the generated records represent FDA, EMA or other authority submissions.
+
+## Portfolio documentation
+
+- [Portfolio case study and KPI definitions](docs/portfolio_case_study.md)
+- [Power BI dashboard build guide](power_bi/dashboard_build_guide.md)
+- [DAX measures](power_bi/dax_measures.dax)
+- [Database schema](documentation/database_schema.md)
+- [Data dictionary](documentation/data_dictionary.md)
+- [25 advanced SQL interview questions](interview_questions/25_advanced_sql_questions.md)
+
+## Automated database validation
+
+A GitHub Actions workflow in `.github/workflows/postgresql-validation.yml` provisions a temporary PostgreSQL 16 service, runs the database setup script and checks expected row counts and referential integrity on pushes and pull requests. This means the project can be tested in GitHub without installing PostgreSQL locally.
+
+The workflow is an automated setup/data-integrity check. It does not certify the project as a validated regulatory system.
