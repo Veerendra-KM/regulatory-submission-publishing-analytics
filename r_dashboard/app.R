@@ -548,7 +548,7 @@ server <- function(input, output, session) {
 
   output$variable_selector <- renderUI({
     x <- eda_data()
-    nums <- names(x)[vapply(x, is.numeric, logical(1))]
+    nums <- names(x)[vapply(x, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(x), ignore.case = TRUE)]
     selectInput("eda_numeric", "Numeric variable for distribution",
       choices = nums, selected = if (length(nums)) nums[1] else character(0))
   })
@@ -609,7 +609,7 @@ server <- function(input, output, session) {
 
   output$correlation_plot <- renderPlot({
     x <- eda_data()
-    numeric_data <- x |> select(where(is.numeric))
+    numeric_data <- x |> select(where(is.numeric)) |> select(-matches("(^id$|_id$)", ignore.case = TRUE))
     validate(need(ncol(numeric_data) >= 2, "At least two numeric columns are required."))
     numeric_data <- numeric_data |> select(where(~ sum(!is.na(.x)) > 1))
     validate(need(ncol(numeric_data) >= 2, "Not enough populated numeric columns."))
@@ -624,7 +624,7 @@ server <- function(input, output, session) {
 
   output$outlier_table <- renderDT({
     x <- eda_data()
-    nums <- names(x)[vapply(x, is.numeric, logical(1))]
+    nums <- names(x)[vapply(x, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(x), ignore.case = TRUE)]
     if (!length(nums)) return(datatable(data.frame(note = "No numeric variables in this table.")))
     out <- lapply(nums, function(nm) {
       z <- x[[nm]]
