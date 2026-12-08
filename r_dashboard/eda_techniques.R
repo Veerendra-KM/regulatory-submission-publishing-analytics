@@ -123,7 +123,7 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
     str(data)
   })
   writeLines(structure_lines, file.path(out_dir, "01_structure.txt"))
-  readr::write_csv(skimr::skim(data), file.path(out_dir, "02_skim_profile.csv"))
+  writeLines(capture.output(print(skimr::skim(data))), file.path(out_dir, "02_skim_profile.txt"))
 
   # 2. Data quality: missingness, completeness and exact duplicates
   missing_profile <- tibble::tibble(
