@@ -52,7 +52,7 @@ load_regops_table <- function(table_name) {
 }
 
 numeric_profile <- function(data) {
-  vars <- names(data)[vapply(data, is.numeric, logical(1))]
+  vars <- names(data)[vapply(data, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(data), ignore.case = TRUE)]
   if (!length(vars)) return(tibble::tibble())
   dplyr::bind_rows(lapply(vars, function(v) {
     x <- data[[v]]
@@ -150,7 +150,7 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
   readr::write_csv(num_summary, file.path(out_dir, "05_numeric_summary.csv"))
   readr::write_csv(cat_summary, file.path(out_dir, "06_categorical_summary.csv"))
 
-  numeric_vars <- names(data)[vapply(data, is.numeric, logical(1))]
+  numeric_vars <- names(data)[vapply(data, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(data), ignore.case = TRUE)]
   for (v in numeric_vars) {
     p_hist <- ggplot(data, aes(x = .data[[v]])) +
       geom_histogram(bins = 30, fill = "#176B87", colour = "white", na.rm = TRUE) +
@@ -198,7 +198,7 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
   readr::write_csv(outliers, file.path(out_dir, "08_iqr_outlier_flags.csv"))
 
   # 6. Bivariate numeric analysis and correlation
-  numeric_data <- data |> select(where(is.numeric))
+  numeric_data <- data |> select(where(is.numeric)) |> select(-matches("(^id$|_id$)", ignore.case = TRUE))
   if (ncol(numeric_data) >= 2) {
     correlation <- stats::cor(numeric_data, use = "pairwise.complete.obs")
     readr::write_csv(as.data.frame(correlation) |> tibble::rownames_to_column("variable"),
