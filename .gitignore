@@ -14,3 +14,13 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 venv/
+
+# R / RStudio
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Generated EDA and advanced analytics outputs
+r_dashboard/eda_output/
+r_dashboard/advanced_analytics_output/
