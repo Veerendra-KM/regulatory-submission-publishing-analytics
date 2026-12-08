@@ -282,38 +282,38 @@ server <- function(input, output, session) {
   }, ignoreInit = FALSE)
 
   filtered_sequences <- reactive({
-    filtered_sequences() |>
+    raw_data()$ectd_sequences |>
       filter(submission_id %in% filtered_submissions()$submission_id)
   })
 
   filtered_validation_attempts <- reactive({
-    filtered_validation_attempts() |>
+    raw_data()$validation_attempts |>
       filter(sequence_id %in% filtered_sequences()$sequence_id)
   })
 
   filtered_tasks <- reactive({
-    filtered_tasks() |>
+    raw_data()$publishing_tasks |>
       filter(sequence_id %in% filtered_sequences()$sequence_id)
   })
 
   output$kpi_row <- renderUI({
     x <- filtered_submissions()
-    d <- raw_data()
     n <- nrow(x)
     submitted <- sum(!is.na(x$submitted_date))
     on_time <- sum(!is.na(x$submitted_date) & x$submitted_date <= x$target_date, na.rm = TRUE)
     late <- sum(!is.na(x$submitted_date) & x$submitted_date > x$target_date, na.rm = TRUE)
-    first <- d$validation_attempts |>
+    first <- filtered_validation_attempts() |>
       arrange(sequence_id, attempt_number) |>
       group_by(sequence_id) |> slice_head(n = 1) |> ungroup()
     pass_rate <- safe_divide(
       sum(first$validation_result %in% c("Passed", "Passed with Warnings")),
       nrow(first)
     ) * 100
-    task_scope <- filtered_tasks()\n    open_tasks <- sum(task_scope$task_status %in% c("Not Started", "In Progress", "Blocked"))
+    task_scope <- filtered_tasks()
+    open_tasks <- sum(task_scope$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue_tasks <- sum(
-      d$publishing_tasks$task_status %in% c("Not Started", "In Progress", "Blocked") &
-        d$publishing_tasks$due_date < Sys.Date(), na.rm = TRUE
+      task_scope$task_status %in% c("Not Started", "In Progress", "Blocked") &
+        task_scope$due_date < Sys.Date(), na.rm = TRUE
     )
     layout_columns(
       value_box("Submissions", scales::comma(n), showcase = bsicons::bs_icon("files")),
@@ -385,7 +385,7 @@ server <- function(input, output, session) {
   })
 
   output$publish_duration_plot <- renderPlotly({
-    x <- raw_data()$ectd_sequences |>
+    x <- filtered_sequences() |>
       filter(!is.na(planned_date), !is.na(published_date)) |>
       mutate(days = as.numeric(published_date - planned_date))
     p <- ggplot(x, aes(days)) + geom_histogram(bins = 20, fill = "#176B87") +
@@ -405,16 +405,16 @@ server <- function(input, output, session) {
   })
 
   output$sequence_table <- renderDT({
-    raw_data()$ectd_sequences |>
+    filtered_sequences() |>
       datatable(options = list(pageLength = 10, scrollX = TRUE), filter = "top")
   })
 
   first_validation <- reactive({
-    raw_data()$validation_attempts |>
+    filtered_validation_attempts() |>
       arrange(sequence_id, attempt_number, validation_date) |>
       group_by(sequence_id) |> slice_head(n = 1) |> ungroup() |>
-      left_join(raw_data()$ectd_sequences, by = "sequence_id") |>
-      left_join(raw_data()$submissions, by = "submission_id") |>
+      left_join(filtered_sequences(), by = "sequence_id") |>
+      left_join(filtered_submissions() |> select(submission_id, authority_id), by = "submission_id") |>
       left_join(raw_data()$authorities, by = "authority_id")
   })
 
@@ -449,7 +449,7 @@ server <- function(input, output, session) {
   })
 
   output$error_tool_plot <- renderPlotly({
-    x <- raw_data()$validation_attempts |>
+    x <- filtered_validation_attempts() |>
       group_by(validation_tool) |>
       summarise(errors = sum(error_count), warnings = sum(warning_count), .groups = "drop") |>
       pivot_longer(c(errors, warnings), names_to = "issue_type", values_to = "count")
@@ -458,19 +458,19 @@ server <- function(input, output, session) {
   })
 
   output$attempts_plot <- renderPlotly({
-    x <- raw_data()$validation_attempts |> count(sequence_id, name = "attempts") |>
+    x <- filtered_validation_attempts() |> count(sequence_id, name = "attempts") |>
       count(attempts, name = "sequences")
     ggplotly(ggplot(x, aes(factor(attempts), sequences)) +
       geom_col(fill = "#176B87") + labs(x = "Attempts per sequence", y = "Sequences"))
   })
 
   output$validation_table <- renderDT({
-    raw_data()$validation_attempts |>
+    filtered_validation_attempts() |>
       datatable(options = list(pageLength = 10, scrollX = TRUE), filter = "top")
   })
 
   task_data <- reactive({
-    raw_data()$publishing_tasks |>
+    filtered_tasks() |>
       left_join(raw_data()$publishers, by = c("assigned_to" = "publisher_id"))
   })
 
