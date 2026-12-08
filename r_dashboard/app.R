@@ -4,7 +4,7 @@
 
 required_packages <- c(
   "shiny", "bslib", "DBI", "RPostgres", "dplyr", "tidyr",
-  "ggplot2", "plotly", "DT", "skimr", "scales", "lubridate"
+  "ggplot2", "plotly", "DT", "skimr", "scales", "lubridate", "bsicons"
 )
 missing_packages <- required_packages[
   !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
