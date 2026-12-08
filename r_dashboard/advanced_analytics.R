@@ -41,6 +41,7 @@ connect_regops <- function() {
   )
 }
 
+local({
 con <- connect_regops()
 on.exit(dbDisconnect(con), add = TRUE)
 read_regops <- function(tbl) dbReadTable(con, Id(schema = "regops", table = tbl))
@@ -330,3 +331,4 @@ writeLines(
 )
 
 message("Advanced analytics outputs written to: ", normalizePath(OUT))
+})
