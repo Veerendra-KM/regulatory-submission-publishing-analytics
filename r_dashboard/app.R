@@ -281,6 +281,21 @@ server <- function(input, output, session) {
     )
   }, ignoreInit = FALSE)
 
+  filtered_sequences <- reactive({
+    filtered_sequences() |>
+      filter(submission_id %in% filtered_submissions()$submission_id)
+  })
+
+  filtered_validation_attempts <- reactive({
+    filtered_validation_attempts() |>
+      filter(sequence_id %in% filtered_sequences()$sequence_id)
+  })
+
+  filtered_tasks <- reactive({
+    filtered_tasks() |>
+      filter(sequence_id %in% filtered_sequences()$sequence_id)
+  })
+
   output$kpi_row <- renderUI({
     x <- filtered_submissions()
     d <- raw_data()
@@ -295,7 +310,7 @@ server <- function(input, output, session) {
       sum(first$validation_result %in% c("Passed", "Passed with Warnings")),
       nrow(first)
     ) * 100
-    open_tasks <- sum(d$publishing_tasks$task_status %in% c("Not Started", "In Progress", "Blocked"))
+    task_scope <- filtered_tasks()\n    open_tasks <- sum(task_scope$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue_tasks <- sum(
       d$publishing_tasks$task_status %in% c("Not Started", "In Progress", "Blocked") &
         d$publishing_tasks$due_date < Sys.Date(), na.rm = TRUE
@@ -358,13 +373,13 @@ server <- function(input, output, session) {
   })
 
   output$sequence_status_plot <- renderPlotly({
-    x <- raw_data()$ectd_sequences |> count(sequence_status)
+    x <- filtered_sequences() |> count(sequence_status)
     ggplotly(ggplot(x, aes(sequence_status, n, fill = sequence_status)) +
       geom_col(show.legend = FALSE) + coord_flip() + labs(x = NULL, y = "Sequences"))
   })
 
   output$lifecycle_plot <- renderPlotly({
-    x <- raw_data()$ectd_sequences |> count(lifecycle_operation, sort = TRUE)
+    x <- filtered_sequences() |> count(lifecycle_operation, sort = TRUE)
     ggplotly(ggplot(x, aes(reorder(lifecycle_operation, n), n)) +
       geom_col(fill = "#2A9D8F") + coord_flip() + labs(x = NULL, y = "Sequences"))
   })
@@ -379,7 +394,7 @@ server <- function(input, output, session) {
   })
 
   output$milestone_plot <- renderPlotly({
-    s <- raw_data()$ectd_sequences
+    s <- filtered_sequences()
     x <- tibble(
       milestone = c("Published", "Transmitted", "Acknowledged"),
       count = c(sum(!is.na(s$published_date)), sum(!is.na(s$transmitted_date)),
@@ -411,7 +426,7 @@ server <- function(input, output, session) {
       value_box("Sequences with validation", scales::comma(nrow(x))),
       value_box("First-pass rate", ifelse(is.na(rate), "N/A", scales::percent(rate, accuracy = 0.1))),
       value_box("Failed first attempts", sum(x$validation_result == "Failed", na.rm = TRUE)),
-      value_box("Validation attempts", scales::comma(nrow(raw_data()$validation_attempts)))
+      value_box("Validation attempts", scales::comma(nrow(filtered_validation_attempts())))
     )
   })
 
