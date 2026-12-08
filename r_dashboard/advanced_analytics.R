@@ -109,8 +109,7 @@ if (nrow(class_counts) < 2 || any(class_counts$n < 5)) {
   folds <- rsample::vfold_cv(train_data, v = 5, strata = rework_flag)
   cv <- tune::fit_resamples(
     wf, resamples = folds,
-    metrics = yardstick::metric_set(yardstick::roc_auc, yardstick::accuracy,
-                                    yardstick::sens, yardstick::spec),
+    metrics = yardstick::metric_set(yardstick::roc_auc, yardstick::accuracy),
     control = tune::control_resamples(save_pred = TRUE)
   )
   cv_metrics <- tune::collect_metrics(cv)
@@ -122,9 +121,11 @@ if (nrow(class_counts) < 2 || any(class_counts$n < 5)) {
   predictions <- bind_cols(test_data |> select(rework_flag), probabilities, classes)
   readr::write_csv(predictions, file.path(OUT, "04_test_set_predictions.csv"))
 
-  test_metrics <- yardstick::metric_set(yardstick::roc_auc, yardstick::accuracy,
-                                        yardstick::sens, yardstick::spec)(
-    predictions, truth = rework_flag, .pred_class, .pred_Yes
+  test_metrics <- dplyr::bind_rows(
+    yardstick::roc_auc(predictions, truth = rework_flag, .pred_Yes),
+    yardstick::accuracy(predictions, truth = rework_flag, estimate = .pred_class),
+    yardstick::sens(predictions, truth = rework_flag, estimate = .pred_class),
+    yardstick::spec(predictions, truth = rework_flag, estimate = .pred_class)
   )
   readr::write_csv(test_metrics, file.path(OUT, "05_test_metrics.csv"))
   readr::write_csv(
