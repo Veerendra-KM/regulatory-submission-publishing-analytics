@@ -71,7 +71,7 @@ model_data <- tasks |>
             by = c("assigned_to" = "publisher_id")) |>
   transmute(
     rework_flag = factor(if_else(rework_count > 0, "Yes", "No"),
-                         levels = c("No", "Yes")),
+                         levels = c("Yes", "No")),
     task_name, priority, publisher_team, publisher_experience_years,
     sequence_type, lifecycle_operation, publishing_tool,
     authority_region, submission_type
