@@ -181,6 +181,7 @@ Read these before interpreting the charts:
 
 - Validation failures occur only under one tool because the generator derives both from the sequence number.
 - Most open tasks look long overdue because the generator never completes them.
+- The rework classifier has no predictive value on this data. In the CI run of 24 December 2026 it never predicted rework (sensitivity 0, ROC AUC 0.33), and its 81% accuracy is what always answering "no rework" gives.
 - Planned dates run past the reporting date. The first-pass trend leaves out attempts dated after it; the other KPIs include all records.
 
 ### Rebuild the charts
