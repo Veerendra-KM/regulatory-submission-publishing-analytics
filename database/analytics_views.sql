@@ -1,0 +1,135 @@
+-- Operational analytics views. Run after regulatory_analytics_project.sql.
+-- Synthetic training data only.
+--
+-- Reporting date: the views use the latest received_date in the data, not
+-- CURRENT_DATE, so the same data always gives the same numbers.
+SET search_path TO regops, public;
+
+CREATE OR REPLACE VIEW v_as_of AS
+SELECT MAX(received_date) AS as_of_date FROM submissions;
+
+CREATE OR REPLACE VIEW v_monthly_intake AS
+WITH monthly AS (
+    SELECT DATE_TRUNC('month', received_date)::date AS month, COUNT(*) AS intake
+    FROM submissions GROUP BY 1
+)
+SELECT month, intake,
+       ROUND(AVG(intake) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 1)
+           AS rolling_3_month_avg
+FROM monthly;
+
+CREATE OR REPLACE VIEW v_submission_status AS
+SELECT current_status, COUNT(*) AS submissions,
+       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS share_pct
+FROM submissions GROUP BY current_status;
+
+CREATE OR REPLACE VIEW v_first_pass_by_month AS
+SELECT DATE_TRUNC('month', validation_date)::date AS month,
+       COUNT(*) AS first_attempts,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE validation_result <> 'Failed') / COUNT(*), 1)
+           AS first_pass_pct
+FROM validation_attempts
+WHERE attempt_number = 1
+  AND validation_date::date <= (SELECT as_of_date FROM v_as_of)
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW v_turnaround_by_authority AS
+SELECT a.authority_code,
+       COUNT(*) AS published_sequences,
+       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY es.published_date - es.planned_date) AS median_days,
+       PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY es.published_date - es.planned_date) AS p90_days
+FROM ectd_sequences es
+JOIN submissions s USING (submission_id)
+JOIN authorities a USING (authority_id)
+WHERE es.published_date IS NOT NULL AND es.planned_date IS NOT NULL
+GROUP BY a.authority_code;
+
+CREATE OR REPLACE VIEW v_open_task_ageing AS
+WITH open_tasks AS (
+    SELECT v.as_of_date - t.due_date AS days_overdue
+    FROM publishing_tasks t CROSS JOIN v_as_of v
+    WHERE t.task_status IN ('Not Started', 'In Progress', 'Blocked')
+), bucketed AS (
+    SELECT CASE WHEN days_overdue <= 0 THEN 1
+                WHEN days_overdue <= 30 THEN 2
+                WHEN days_overdue <= 90 THEN 3
+                WHEN days_overdue <= 365 THEN 4
+                ELSE 5 END AS bucket_order
+    FROM open_tasks
+)
+SELECT bucket_order,
+       (ARRAY['Not yet due','1-30 days','31-90 days','91-365 days','Over 1 year'])[bucket_order] AS age_bucket,
+       COUNT(*) AS open_tasks
+FROM bucketed GROUP BY bucket_order;
+
+CREATE OR REPLACE VIEW v_authority_scorecard AS
+WITH subs AS (
+    SELECT authority_id,
+           COUNT(*) AS submissions,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE current_status IN ('Submitted','Acknowledged')
+                                            AND submitted_date <= target_date)
+                 / NULLIF(COUNT(*) FILTER (WHERE current_status IN ('Submitted','Acknowledged')), 0), 1)
+               AS on_time_pct
+    FROM submissions GROUP BY authority_id
+), val AS (
+    SELECT s.authority_id,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE va.validation_result <> 'Failed') / COUNT(*), 1)
+               AS first_pass_pct
+    FROM validation_attempts va
+    JOIN ectd_sequences es USING (sequence_id)
+    JOIN submissions s USING (submission_id)
+    WHERE va.attempt_number = 1
+    GROUP BY s.authority_id
+)
+SELECT a.authority_code, subs.submissions, subs.on_time_pct, val.first_pass_pct
+FROM authorities a
+JOIN subs USING (authority_id)
+LEFT JOIN val USING (authority_id);
+
+-- Data-quality checks.
+--   rule      : must always be zero; CI fails otherwise.
+--   known_gap : a simplification in the synthetic generator. Reported, not failed.
+CREATE OR REPLACE VIEW v_data_quality AS
+SELECT 'DQ01' AS check_id, 'rule' AS kind, 'Sequence numbers not contiguous from 0' AS description,
+       (SELECT COUNT(*) FROM (SELECT submission_id FROM ectd_sequences GROUP BY submission_id
+          HAVING MIN(sequence_number) <> 0 OR MAX(sequence_number) <> COUNT(*) - 1) x) AS violations
+UNION ALL
+SELECT 'DQ02', 'rule', 'Validation attempt numbers not contiguous from 1',
+       (SELECT COUNT(*) FROM (SELECT sequence_id FROM validation_attempts GROUP BY sequence_id
+          HAVING MIN(attempt_number) <> 1 OR MAX(attempt_number) <> COUNT(*)) x)
+UNION ALL
+SELECT 'DQ03', 'rule', 'Transmitted before published',
+       (SELECT COUNT(*) FROM ectd_sequences WHERE transmitted_date < published_date)
+UNION ALL
+SELECT 'DQ04', 'rule', 'Acknowledged before transmitted, or without transmission',
+       (SELECT COUNT(*) FROM ectd_sequences WHERE acknowledgement_date IS NOT NULL
+          AND (transmitted_date IS NULL OR acknowledgement_date < transmitted_date))
+UNION ALL
+SELECT 'DQ05', 'rule', 'Workflow events out of chronological order',
+       (SELECT COUNT(*) FROM (SELECT event_date < LAG(event_date) OVER
+          (PARTITION BY sequence_id ORDER BY event_id) AS bad FROM workflow_events) x WHERE bad)
+UNION ALL
+SELECT 'DQ06', 'rule', 'Submitted/Acknowledged submission without submitted date',
+       (SELECT COUNT(*) FROM submissions WHERE current_status IN ('Submitted','Acknowledged')
+          AND submitted_date IS NULL)
+UNION ALL
+SELECT 'DQ07', 'known_gap', 'Status Published but no published date',
+       (SELECT COUNT(*) FROM ectd_sequences WHERE sequence_status = 'Published' AND published_date IS NULL)
+UNION ALL
+SELECT 'DQ08', 'known_gap', 'Status In Progress but already has a published date',
+       (SELECT COUNT(*) FROM ectd_sequences WHERE sequence_status = 'In Progress' AND published_date IS NOT NULL)
+UNION ALL
+SELECT 'DQ09', 'known_gap', 'Transmitted with no published date',
+       (SELECT COUNT(*) FROM ectd_sequences WHERE transmitted_date IS NOT NULL AND published_date IS NULL)
+UNION ALL
+SELECT 'DQ10', 'known_gap', 'On Hold/Cancelled submission with a submitted date',
+       (SELECT COUNT(*) FROM submissions WHERE current_status IN ('On Hold','Cancelled')
+          AND submitted_date IS NOT NULL)
+UNION ALL
+SELECT 'DQ11', 'known_gap', 'Validation attempt dated after transmission',
+       (SELECT COUNT(*) FROM validation_attempts va JOIN ectd_sequences es USING (sequence_id)
+          WHERE va.validation_date::date > es.transmitted_date)
+UNION ALL
+SELECT 'DQ12', 'known_gap', 'Validation attempt dated after the reporting date',
+       (SELECT COUNT(*) FROM validation_attempts
+          WHERE validation_date::date > (SELECT as_of_date FROM v_as_of));

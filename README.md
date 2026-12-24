@@ -26,7 +26,21 @@ A PostgreSQL portfolio project that models pharmaceutical regulatory submission 
 .
 ├── README.md
 ├── database/
-│   └── regulatory_analytics_project.sql
+│   ├── regulatory_analytics_project.sql
+│   └── analytics_views.sql
+├── analytics/
+│   ├── build_report.py
+│   ├── build_dashboard.py
+│   ├── dashboard_template.html
+│   └── requirements.txt
+├── tests/
+│   └── data_quality_checks.sql
+├── docs/
+│   ├── analytics_report.md
+│   ├── dashboard.html
+│   ├── portfolio_case_study.md
+│   └── images/
+├── power_bi/
 ├── documentation/
 │   ├── database_schema.md
 │   └── data_dictionary.md
@@ -82,6 +96,116 @@ The script drops and recreates the `regops` schema. **Do not run it in a databas
 | `publishing_tasks` | Publishing work queue, assignments and rework |
 | `workflow_events` | Submission and sequence milestone history |
 
+## Workflow diagrams
+
+### Data pipeline
+
+```mermaid
+flowchart LR
+    G["SQL generator<br/>synthetic data"] --> DB[("PostgreSQL<br/>regops schema")]
+    DB --> V["Analytics views<br/>analytics_views.sql"]
+    V --> Q["Data-quality rules<br/>data_quality_checks.sql"]
+    V --> C["build_report.py<br/>charts and KPI report"]
+    DB --> S["R Shiny dashboard"]
+    DB --> A["R advanced analytics"]
+    DB --> P["Power BI (build guide)"]
+```
+
+### Submission publishing lifecycle
+
+The intended operational flow. The generated data does not follow it in every record (see [data quality](#data-quality)).
+
+```mermaid
+flowchart TD
+    R([Request received]) --> I[In progress] --> QC[Document and hyperlink QC]
+    QC --> PUB[Publish eCTD sequence] --> VAL{Validation passed?}
+    VAL -- No --> FIX[Rework] --> PUB
+    VAL -- "Yes, or with warnings" --> READY[Ready to submit] --> TX[Transmitted]
+    TX --> ACK([Acknowledged by authority])
+    I -.-> HOLD[On hold or cancelled]
+```
+
+### Data model
+
+```mermaid
+erDiagram
+    PRODUCTS ||--o{ SUBMISSIONS : has
+    AUTHORITIES ||--o{ SUBMISSIONS : receives
+    PUBLISHERS ||--o{ SUBMISSIONS : leads
+    SUBMISSIONS ||--o{ ECTD_SEQUENCES : contains
+    ECTD_SEQUENCES ||--o{ VALIDATION_ATTEMPTS : "validated by"
+    ECTD_SEQUENCES ||--o{ PUBLISHING_TASKS : "worked through"
+    PUBLISHERS ||--o{ PUBLISHING_TASKS : assigned
+    SUBMISSIONS ||--o{ WORKFLOW_EVENTS : logs
+    ECTD_SEQUENCES ||--o{ WORKFLOW_EVENTS : logs
+```
+
+### Analytics map
+
+```mermaid
+mindmap
+  root((Publishing analytics))
+    Demand
+      Monthly intake
+      Status mix
+      Intake forecast
+    Quality
+      First-pass rate
+      Repeat validation
+      Data-quality rules
+    Timeliness
+      On-time submissions
+      Turnaround percentiles
+      I-MR control charts
+    Workload
+      Open task ageing
+      Publisher share
+      Rework
+```
+
+## Interactive dashboard
+
+[`docs/dashboard.html`](docs/dashboard.html) is a single file with no server or internet connection needed. Download it and open it in a browser. GitHub shows the source rather than running it.
+
+It filters by authority, year received and submission type, and every chart has a table view. Submission types cluster by authority (for example, FDA has no NDA records) because of how the data is generated.
+
+![Interactive dashboard](docs/images/dashboard_preview.png)
+
+## Visual analytics
+
+All figures come from the synthetic dataset, so they show how the analysis works and say nothing about real authorities or teams. The full tables, including an authority scorecard, are in the [analytics report](docs/analytics_report.md).
+
+| | |
+|---|---|
+| ![Monthly submission intake](docs/images/monthly_intake.png) | ![Submissions by status](docs/images/submission_status.png) |
+| ![First-pass validation trend](docs/images/first_pass_trend.png) | ![Turnaround by authority](docs/images/turnaround_by_authority.png) |
+| ![Open task ageing](docs/images/open_task_ageing.png) | ![Known data gaps](docs/images/data_quality_gaps.png) |
+
+### Data quality
+
+`tests/data_quality_checks.sql` separates two kinds of check:
+
+- **Rules** (sequence numbering, attempt numbering, event chronology and similar) must have zero violations. CI fails otherwise.
+- **Known gaps** are inconsistencies in the generator, such as sequences marked Published with no published date. They are counted and reported, not hidden.
+
+Read these before interpreting the charts:
+
+- Validation failures occur only under one tool because the generator derives both from the sequence number.
+- Most open tasks look long overdue because the generator never completes them.
+- The rework classifier has no predictive value on this data. In the CI run of 24 December 2026 it never predicted rework (sensitivity 0, ROC AUC 0.33), and its 81% accuracy is what always answering "no rework" gives.
+- Planned dates run past the reporting date. The first-pass trend leaves out attempts dated after it; the other KPIs include all records.
+
+### Rebuild the charts
+
+```bash
+psql -d regulatory_analytics -v ON_ERROR_STOP=1 -f database/regulatory_analytics_project.sql
+psql -d regulatory_analytics -v ON_ERROR_STOP=1 -f database/analytics_views.sql
+psql -d regulatory_analytics -v ON_ERROR_STOP=1 -f tests/data_quality_checks.sql
+pip install -r analytics/requirements.txt
+PGDATABASE=regulatory_analytics python analytics/build_report.py
+PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
+```
+
 ## Analytical questions
 
 - Which authorities have the highest submission volumes?
@@ -126,7 +250,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Add SQL tests for sequence numbering and event chronology.
+2. Fix the known data gaps in the generator, then promote those checks to rules.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.
@@ -151,6 +275,6 @@ Describe this project as a **synthetic regulatory operations analytics prototype
 
 ## Automated database validation
 
-A GitHub Actions workflow in `.github/workflows/postgresql-validation.yml` provisions a temporary PostgreSQL 16 service, runs the database setup script and checks expected row counts and referential integrity on pushes and pull requests. This means the project can be tested in GitHub without installing PostgreSQL locally.
+A GitHub Actions workflow in `.github/workflows/postgresql-validation.yml` provisions a temporary PostgreSQL 16 service, runs the database setup script, checks expected row counts, referential integrity and data-quality rules, and confirms the committed analytics report and dashboard match the data. A second job runs the R advanced analytics and keeps its outputs as a downloadable artifact. This means the project can be tested in GitHub without installing PostgreSQL locally.
 
 The workflow is an automated setup/data-integrity check. It does not certify the project as a validated regulatory system.

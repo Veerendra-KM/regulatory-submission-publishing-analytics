@@ -10,7 +10,7 @@ From the repository's `r_dashboard` directory, configure the same PostgreSQL env
 install.packages(c(
   "DBI", "RPostgres", "dplyr", "tidyr", "ggplot2", "readr",
   "lubridate", "rsample", "recipes", "parsnip", "workflows",
-  "yardstick", "tune", "ranger", "vip", "forecast"
+  "yardstick", "tune", "ranger", "forecast"
 ))
 ```
 
