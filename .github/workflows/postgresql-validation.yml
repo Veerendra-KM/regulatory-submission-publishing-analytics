@@ -96,7 +96,8 @@ jobs:
         run: |
           pip install -r analytics/requirements.txt
           python3 analytics/build_report.py
-          git diff --exit-code docs/analytics_report.md
+          python3 analytics/build_dashboard.py
+          git diff --exit-code docs/analytics_report.md docs/dashboard.html
 
   r-analytics:
     runs-on: ubuntu-latest

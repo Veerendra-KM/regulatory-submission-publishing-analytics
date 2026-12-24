@@ -30,11 +30,14 @@ A PostgreSQL portfolio project that models pharmaceutical regulatory submission 
 │   └── analytics_views.sql
 ├── analytics/
 │   ├── build_report.py
+│   ├── build_dashboard.py
+│   ├── dashboard_template.html
 │   └── requirements.txt
 ├── tests/
 │   └── data_quality_checks.sql
 ├── docs/
 │   ├── analytics_report.md
+│   ├── dashboard.html
 │   ├── portfolio_case_study.md
 │   └── images/
 ├── power_bi/
@@ -160,6 +163,14 @@ mindmap
       Rework
 ```
 
+## Interactive dashboard
+
+[`docs/dashboard.html`](docs/dashboard.html) is a single file with no server or internet connection needed. Download it and open it in a browser. GitHub shows the source rather than running it.
+
+It filters by authority, year received and submission type, and every chart has a table view. Submission types cluster by authority (for example, FDA has no NDA records) because of how the data is generated.
+
+![Interactive dashboard](docs/images/dashboard_preview.png)
+
 ## Visual analytics
 
 All figures come from the synthetic dataset, so they show how the analysis works and say nothing about real authorities or teams. The full tables, including an authority scorecard, are in the [analytics report](docs/analytics_report.md).
@@ -192,6 +203,7 @@ psql -d regulatory_analytics -v ON_ERROR_STOP=1 -f database/analytics_views.sql
 psql -d regulatory_analytics -v ON_ERROR_STOP=1 -f tests/data_quality_checks.sql
 pip install -r analytics/requirements.txt
 PGDATABASE=regulatory_analytics python analytics/build_report.py
+PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
 ```
 
 ## Analytical questions
@@ -263,6 +275,6 @@ Describe this project as a **synthetic regulatory operations analytics prototype
 
 ## Automated database validation
 
-A GitHub Actions workflow in `.github/workflows/postgresql-validation.yml` provisions a temporary PostgreSQL 16 service, runs the database setup script, checks expected row counts, referential integrity and data-quality rules, and confirms the committed analytics report matches the data. A second job runs the R advanced analytics and keeps its outputs as a downloadable artifact. This means the project can be tested in GitHub without installing PostgreSQL locally.
+A GitHub Actions workflow in `.github/workflows/postgresql-validation.yml` provisions a temporary PostgreSQL 16 service, runs the database setup script, checks expected row counts, referential integrity and data-quality rules, and confirms the committed analytics report and dashboard match the data. A second job runs the R advanced analytics and keeps its outputs as a downloadable artifact. This means the project can be tested in GitHub without installing PostgreSQL locally.
 
 The workflow is an automated setup/data-integrity check. It does not certify the project as a validated regulatory system.
