@@ -5,7 +5,7 @@
 required_packages <- c(
   "DBI", "RPostgres", "dplyr", "tidyr", "ggplot2", "readr",
   "lubridate", "rsample", "recipes", "parsnip", "workflows",
-  "yardstick", "tune", "ranger", "vip", "forecast"
+  "yardstick", "tune", "ranger", "forecast"
 )
 missing_packages <- required_packages[
   !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)

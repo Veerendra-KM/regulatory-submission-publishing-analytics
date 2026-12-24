@@ -142,7 +142,6 @@ jobs:
             any::yardstick
             any::tune
             any::ranger
-            any::vip
             any::forecast
       - name: Load database
         run: psql -v ON_ERROR_STOP=1 -q -f database/regulatory_analytics_project.sql
