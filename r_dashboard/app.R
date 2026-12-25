@@ -31,7 +31,8 @@ theme_set(theme_minimal(base_size = 13))
 table_names <- c(
   "products", "authorities", "publishers", "submissions",
   "ectd_sequences", "validation_attempts", "publishing_tasks",
-  "workflow_events", "dataset_info"
+  "workflow_events", "dataset_info", "validation_errors",
+  "validation_error_codes"
 )
 
 connect_db <- function() {
@@ -149,6 +150,7 @@ ui <- page_sidebar(
         card(card_header("Validation attempts per sequence"), plotlyOutput("attempts_plot", height = 320)),
         col_widths = c(7, 5)
       ),
+      card(card_header("Validation errors by type"), plotlyOutput("error_type_plot", height = 320)),
       card(card_header("Validation attempt detail"), DTOutput("validation_table"))
     ),
     nav_panel(
@@ -467,6 +469,15 @@ server <- function(input, output, session) {
       count(attempts, name = "sequences")
     ggplotly(ggplot(x, aes(factor(attempts), sequences)) +
       geom_col(fill = "#176B87") + labs(x = "Attempts per sequence", y = "Sequences"))
+  })
+
+  output$error_type_plot <- renderPlotly({
+    x <- raw_data()$validation_errors |>
+      filter(validation_id %in% filtered_validation_attempts()$validation_id) |>
+      count(error_code) |>
+      left_join(raw_data()$validation_error_codes, by = "error_code")
+    ggplotly(ggplot(x, aes(reorder(description, n), n)) +
+      geom_col(fill = "#176B87") + coord_flip() + labs(x = NULL, y = "Errors"))
   })
 
   output$validation_table <- renderDT({

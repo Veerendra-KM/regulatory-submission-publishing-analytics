@@ -93,6 +93,15 @@ FROM publishing_tasks
 WHERE task_status IN ('Completed', 'In Progress', 'Blocked')
 GROUP BY task_name;
 
+CREATE OR REPLACE VIEW v_error_pareto AS
+SELECT c.error_code, c.category, c.description, COUNT(*) AS errors,
+       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS share_pct,
+       ROUND(100.0 * SUM(COUNT(*)) OVER (ORDER BY COUNT(*) DESC, c.error_code)
+             / SUM(COUNT(*)) OVER (), 1) AS cumulative_pct
+FROM validation_errors e
+JOIN validation_error_codes c USING (error_code)
+GROUP BY c.error_code, c.category, c.description;
+
 -- Data-quality checks. Every check is a rule that must be zero; CI fails otherwise.
 CREATE OR REPLACE VIEW v_data_quality AS
 SELECT 'DQ01' AS check_id, 'rule' AS kind, 'Sequence numbers not contiguous from 0' AS description,
@@ -146,3 +155,8 @@ UNION ALL
 SELECT 'DQ14', 'rule', 'Task completed after its sequence was published',
        (SELECT COUNT(*) FROM publishing_tasks t JOIN ectd_sequences es USING (sequence_id)
           WHERE t.completion_date > es.published_date)
+UNION ALL
+SELECT 'DQ15', 'rule', 'Error rows disagree with the attempt error count',
+       (SELECT COUNT(*) FROM validation_attempts va
+          WHERE va.error_count <> (SELECT COUNT(*) FROM validation_errors e
+                                   WHERE e.validation_id = va.validation_id));

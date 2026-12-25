@@ -31,6 +31,12 @@ WITH first_val AS (
     FROM ectd_sequences
     WHERE published_date IS NOT NULL AND planned_date IS NOT NULL
     GROUP BY submission_id
+), errors AS (
+    SELECT es.submission_id, STRING_AGG(e.error_code, ' ' ORDER BY e.error_id) AS codes
+    FROM validation_errors e
+    JOIN validation_attempts va USING (validation_id)
+    JOIN ectd_sequences es USING (sequence_id)
+    GROUP BY es.submission_id
 ), open_by_publisher AS (
     SELECT submission_id, STRING_AGG(assigned_to || ':' || n, ' ' ORDER BY assigned_to) AS tasks
     FROM (
@@ -51,12 +57,14 @@ SELECT a.authority_code AS authority,
        COALESCE(f.n, 0) AS first_attempts,
        COALESCE(f.passed, 0) AS first_passes,
        COALESCE(t.days, '') AS turnaround,
-       COALESCE(o.tasks, '') AS open_tasks
+       COALESCE(o.tasks, '') AS open_tasks,
+       COALESCE(x.codes, '') AS errors
 FROM submissions s
 JOIN authorities a USING (authority_id)
 LEFT JOIN first_val f USING (submission_id)
 LEFT JOIN turnaround t USING (submission_id)
 LEFT JOIN open_by_publisher o USING (submission_id)
+LEFT JOIN errors x USING (submission_id)
 ORDER BY s.submission_id
 """
 
@@ -70,12 +78,17 @@ def main():
             int(r["first_attempts"]), int(r["first_passes"]),
             [int(d) for d in r["turnaround"].split()],
             [[int(v) for v in pair.split(":")] for pair in r["open_tasks"].split()],
+            r["errors"].split(),
         ])
     data = {
         "asOf": query("SELECT as_of_date FROM v_as_of")[0]["as_of_date"],
         "publishers": {
             r["publisher_id"]: r["publisher_name"]
             for r in query("SELECT publisher_id, publisher_name FROM publishers ORDER BY 1")
+        },
+        "errorNames": {
+            r["error_code"]: r["description"]
+            for r in query("SELECT error_code, description FROM validation_error_codes ORDER BY 1")
         },
         "rows": rows,
     }

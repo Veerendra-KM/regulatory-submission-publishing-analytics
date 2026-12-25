@@ -6,9 +6,9 @@ Notes for presenting this project in about five minutes. All data is synthetic.
 
 1. **Problem.** Publishing teams need to see intake, delays, validation failures and open work in one place.
 2. **Model.** Submissions, sequences, validation attempts and tasks are separate grains, so counts are not inflated by joins.
-3. **Trust.** 14 data-quality rules run in CI before anyone reads a chart.
+3. **Trust.** 15 data-quality rules run in CI before anyone reads a chart.
 4. **Insight.** Open the [dashboard](dashboard.html), filter to one authority, and compare its first-pass rate and on-time rate with the total.
-5. **Judgement.** Show the [first-pass model](first_pass_model.md) and explain why it should not be used.
+5. **Judgement.** Show the [first-pass model](first_pass_model.md) and explain how small its gain over a simple rule is, and why it must not guide real work.
 
 ## Questions you are likely to get
 
@@ -16,11 +16,11 @@ Notes for presenting this project in about five minutes. All data is synthetic.
 
 **Why do FDA and EMA look slower?** The generator was written that way. It demonstrates that the analysis finds a pattern, not that the pattern exists in reality.
 
-**Why is the model weak?** The designed factors only shift failure odds moderately. Even the generator's own probabilities reach a limited ROC AUC, shown in the model report.
+**Why is the model's score modest?** The designed factors only shift failure odds moderately. Even the generator's own probabilities reach a limited ROC AUC, shown in the model report.
 
 **Why split by date instead of randomly?** A model is used on future work, so it should be tested on a later period.
 
-**Why are nearly all submissions acknowledged?** The data covers almost three years and each cycle takes weeks.
+**Why are nearly all submissions acknowledged?** The data covers almost five years and each cycle takes weeks.
 
 **What would you do with real data?** Get approval and de-identification, agree KPI definitions with process owners, record validation error codes and finer timestamps, then re-test the model on a later period.
 

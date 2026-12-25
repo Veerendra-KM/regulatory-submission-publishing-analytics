@@ -58,6 +58,15 @@ All records are synthetic training data.
 - `validation_result`: Passed, Failed or Passed with Warnings.
 - `error_count`, `warning_count`: Synthetic issue counts.
 
+### `validation_errors`
+- `error_id`: Primary key.
+- `validation_id`: Validation attempt foreign key.
+- `error_code`: Error type foreign key.
+
+### `validation_error_codes`
+- `error_code`: Invented code, not an authority criterion.
+- `category`, `description`: What the error means.
+
 ### `publishing_tasks`
 - `task_id`: Primary key.
 - `sequence_id`: Sequence foreign key.

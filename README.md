@@ -134,6 +134,8 @@ erDiagram
     PUBLISHERS ||--o{ SUBMISSIONS : leads
     SUBMISSIONS ||--o{ ECTD_SEQUENCES : contains
     ECTD_SEQUENCES ||--o{ VALIDATION_ATTEMPTS : "validated by"
+    VALIDATION_ATTEMPTS ||--o{ VALIDATION_ERRORS : records
+    VALIDATION_ERROR_CODES ||--o{ VALIDATION_ERRORS : classifies
     ECTD_SEQUENCES ||--o{ PUBLISHING_TASKS : "worked through"
     PUBLISHERS ||--o{ PUBLISHING_TASKS : assigned
     SUBMISSIONS ||--o{ WORKFLOW_EVENTS : logs
@@ -180,10 +182,11 @@ All figures come from the synthetic dataset, so they show how the analysis works
 | ![Monthly submission intake](docs/images/monthly_intake.png) | ![Submissions by status](docs/images/submission_status.png) |
 | ![First-pass validation trend](docs/images/first_pass_trend.png) | ![Turnaround by authority](docs/images/turnaround_by_authority.png) |
 | ![Open task ageing](docs/images/open_task_ageing.png) | ![Rework by task type](docs/images/rework_by_task.png) |
+| ![Validation errors by type](docs/images/error_pareto.png) | |
 
 ### Data quality
 
-`tests/data_quality_checks.sql` runs 14 checks on sequence numbering, event chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
+`tests/data_quality_checks.sql` runs 15 checks on sequence numbering, event chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
 
 ### How the synthetic data behaves
 
@@ -194,10 +197,11 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - First-pass failure is likelier for initial sequences and less experienced lead publishers.
 - Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
 - The validation tool is assigned independently of the outcome.
+- Error codes (`SYN-001` to `SYN-007`) are invented, with broken links and PDF problems made the most common. They are not any authority's criteria.
 
 The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 it scored ROC AUC 0.60 and accuracy 0.80, but sensitivity was 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
 
-Most submissions are already acknowledged, because the data covers almost three years and a sequence takes weeks.
+Most submissions are already acknowledged, because the data covers almost five years and a sequence takes weeks.
 
 ### Rebuild the charts
 
@@ -212,7 +216,7 @@ PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
 
 ## First-pass failure model
 
-`r_dashboard/first_pass_model.R` fits a logistic regression to predict which sequences fail their first validation, and tests it on a later time period. It does **not** beat the simple comparisons, so it is a worked example of evaluating a model, not a tool to use. See the [results and charts](docs/first_pass_model.md).
+`r_dashboard/first_pass_model.R` fits a logistic regression to predict which sequences fail their first validation, and tests it on a later time period. On the current data it scores only slightly above a simple rule, so treat it as a worked example of evaluating a model. See the [results and charts](docs/first_pass_model.md).
 
 ```bash
 PGDATABASE=regulatory_analytics Rscript r_dashboard/first_pass_model.R
