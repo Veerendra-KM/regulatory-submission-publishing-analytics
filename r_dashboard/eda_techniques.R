@@ -253,15 +253,11 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
   # 9. Automated HTML EDA report
   DataExplorer::create_report(
     data,
-    output_file = file.path(out_dir, "complete_eda_report.html"),
+    output_file = "complete_eda_report.html",
     output_dir = out_dir,
     report_title = paste("Exploratory Data Analysis:", dataset_name),
     y = NULL,
-    config = DataExplorer::configure_report(
-      add_to = c("introduce", "plot_intro", "plot_missing", "plot_histogram",
-                 "plot_density", "plot_bar", "plot_correlation",
-                 "plot_boxplot", "plot_scatterplot")
-    )
+    config = DataExplorer::configure_report(add_plot_prcomp = FALSE, add_plot_qq = FALSE)
   )
 
   message("EDA completed. Outputs saved to: ", normalizePath(out_dir))
