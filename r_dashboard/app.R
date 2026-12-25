@@ -98,8 +98,8 @@ ui <- page_sidebar(
     dateRangeInput("received_range", "Received date range"),
     actionButton("refresh", "Refresh data", class = "btn-primary"),
     hr(),
-    small("Source: PostgreSQL regops schema"),
-    small("Synthetic training data only. Not for regulatory decisions.")
+    tags$small("Source: PostgreSQL regops schema"),
+    tags$small("Synthetic training data only. Not for regulatory decisions.")
   ),
   theme = bs_theme(version = 5, bootswatch = "flatly"),
   navset_tab(
