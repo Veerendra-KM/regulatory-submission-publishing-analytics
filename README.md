@@ -195,6 +195,8 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
 - The validation tool is assigned independently of the outcome.
 
+The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 it scored ROC AUC 0.60 and accuracy 0.80, but sensitivity was 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
+
 Most submissions are already acknowledged, because the data covers almost three years and a sequence takes weeks.
 
 ### Rebuild the charts
