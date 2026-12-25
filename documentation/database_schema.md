@@ -29,6 +29,7 @@ erDiagram
 | validation_attempts | One validation attempt for a sequence |
 | publishing_tasks | One task associated with a sequence |
 | workflow_events | One recorded workflow milestone |
+| dataset_info | The single reporting date of the dataset |
 
 ## Key relationships
 

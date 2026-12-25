@@ -87,9 +87,9 @@ KPI definitions should always be agreed with the process owner before operationa
 - **Query language:** SQL
 - **Version control:** Git and GitHub
 - **Automation:** GitHub Actions with a PostgreSQL service container
-- **Optional future presentation layer:** Power BI or another BI tool
+- **Presentation:** a static interactive dashboard, an R Shiny app and a Power BI build guide
 
-The GitHub Actions workflow creates a clean temporary database, executes the SQL setup script and checks key row counts and referential integrity. It does not require a local PostgreSQL installation.
+The GitHub Actions workflow creates a clean temporary database, executes the SQL setup script, checks row counts, referential integrity and data-quality rules, and runs the R scripts. It does not require a local PostgreSQL installation.
 
 ## How to explore this repository
 
@@ -100,25 +100,24 @@ The GitHub Actions workflow creates a clean temporary database, executes the SQL
 5. Explore [advanced analytics queries](../sql_queries/advanced_analytics.sql).
 6. Review [validation analytics](../sql_queries/validation_analytics.sql).
 7. Practise with the [25 advanced SQL interview questions](../interview_questions/25_advanced_sql_questions.md).
-8. Read the [Power BI dashboard build guide](../power_bi/dashboard_build_guide.md) and [DAX measures](../power_bi/dax_measures.dax) for a future visualization layer.
+8. Open the [interactive dashboard](dashboard.html), the [analytics report](analytics_report.md) and the [project walkthrough](project_walkthrough.md).
+9. Read the [Power BI dashboard build guide](../power_bi/dashboard_build_guide.md) and [DAX measures](../power_bi/dax_measures.dax) for a future visualization layer.
 
 ## Limitations and responsible interpretation
 
 - All records are synthetic and do not represent actual submissions or authority interactions.
 - The workflow is intentionally simplified. It is not a validated eCTD publishing or regulatory information management application.
 - Authority-specific validation rules, regional module requirements, controlled vocabularies and lifecycle rules are not comprehensively implemented.
-- Generated dates and status combinations are designed to create varied SQL practice scenarios, not to model every real operational dependency.
+- Each sequence follows a simplified timeline up to a fixed reporting date. The relationships between factors and outcomes are designed into the generator.
 - Acknowledgement is not equivalent to approval.
 - No real regulatory, quality or compliance decisions should be made using this dataset.
 
 ## Suggested future enhancements
 
-- Add SQL unit tests for lifecycle sequencing and chronology.
 - Add a date dimension and standardized reporting periods.
 - Add authority-specific submission metadata and regional module tracking.
 - Add more granular task dependencies and service-level targets.
 - Add anonymized, permissioned operational data only if appropriate approvals and data governance controls exist.
-- Build a dashboard from the supplied KPI definitions.
 
 ## Portfolio positioning
 

@@ -31,7 +31,7 @@ theme_set(theme_minimal(base_size = 13))
 table_names <- c(
   "products", "authorities", "publishers", "submissions",
   "ectd_sequences", "validation_attempts", "publishing_tasks",
-  "workflow_events"
+  "workflow_events", "dataset_info"
 )
 
 connect_db <- function() {
@@ -51,7 +51,8 @@ connect_db <- function() {
     dbname = Sys.getenv("PGDATABASE"),
     user = Sys.getenv("PGUSER"),
     password = Sys.getenv("PGPASSWORD"),
-    sslmode = Sys.getenv("PGSSLMODE", "prefer")
+    sslmode = Sys.getenv("PGSSLMODE", "prefer"),
+    bigint = "integer"
   )
 }
 
@@ -98,8 +99,8 @@ ui <- page_sidebar(
     dateRangeInput("received_range", "Received date range"),
     actionButton("refresh", "Refresh data", class = "btn-primary"),
     hr(),
-    small("Source: PostgreSQL regops schema"),
-    small("Synthetic training data only. Not for regulatory decisions.")
+    tags$small("Source: PostgreSQL regops schema"),
+    tags$small("Synthetic training data only. Not for regulatory decisions.")
   ),
   theme = bs_theme(version = 5, bootswatch = "flatly"),
   navset_tab(
@@ -313,11 +314,12 @@ server <- function(input, output, session) {
     open_tasks <- sum(task_scope$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue_tasks <- sum(
       task_scope$task_status %in% c("Not Started", "In Progress", "Blocked") &
-        task_scope$due_date < Sys.Date(), na.rm = TRUE
+        task_scope$due_date < raw_data()$dataset_info$as_of_date, na.rm = TRUE
     )
-    layout_columns(
-      value_box("Submissions", scales::comma(n), showcase = bsicons::bs_icon("files")),
-      value_box("Submitted", scales::comma(submitted), showcase = bsicons::bs_icon("send")),
+    layout_column_wrap(
+      width = "200px",
+      value_box("Submissions", scales::comma(n)),
+      value_box("Submitted", scales::comma(submitted)),
       value_box("On-time rate", ifelse(is.na(safe_divide(on_time, on_time + late)), "N/A",
                                        scales::percent(safe_divide(on_time, on_time + late), accuracy = 0.1))),
       value_box("First-pass validation", ifelse(is.na(pass_rate), "N/A", paste0(round(pass_rate, 1), "%"))),
@@ -327,9 +329,9 @@ server <- function(input, output, session) {
   })
 
   output$monthly_plot <- renderPlotly({
-    x <- filtered_submissions() |> mutate(month = floor_date(received_date, "month")) |>
+    x <- filtered_submissions() |> mutate(month = lubridate::floor_date(received_date, "month")) |>
       count(month)
-    p <- ggplot(x, aes(month, n, text = paste("Month:", month, "<br>Submissions:", n))) +
+    p <- ggplot(x, aes(month, n, group = 1, text = paste("Month:", month, "<br>Submissions:", n))) +
       geom_line(linewidth = 1, colour = "#176B87") + geom_point(size = 2, colour = "#176B87") +
       scale_y_continuous(labels = scales::comma) +
       labs(x = NULL, y = "Submissions", title = NULL)
@@ -340,7 +342,7 @@ server <- function(input, output, session) {
     x <- filtered_submissions() |> count(current_status, sort = TRUE)
     p <- ggplot(x, aes(reorder(current_status, n), n, fill = current_status,
                        text = paste(current_status, n))) +
-      geom_col(show.legend = FALSE) + coord_flip() +
+      geom_col() + coord_flip() + theme(legend.position = "none") +
       labs(x = NULL, y = "Submission count") +
       scale_y_continuous(labels = scales::comma)
     ggplotly(p, tooltip = "text")
@@ -375,7 +377,8 @@ server <- function(input, output, session) {
   output$sequence_status_plot <- renderPlotly({
     x <- filtered_sequences() |> count(sequence_status)
     ggplotly(ggplot(x, aes(sequence_status, n, fill = sequence_status)) +
-      geom_col(show.legend = FALSE) + coord_flip() + labs(x = NULL, y = "Sequences"))
+      geom_col() + coord_flip() + theme(legend.position = "none") +
+      labs(x = NULL, y = "Sequences"))
   })
 
   output$lifecycle_plot <- renderPlotly({
@@ -396,12 +399,13 @@ server <- function(input, output, session) {
   output$milestone_plot <- renderPlotly({
     s <- filtered_sequences()
     x <- tibble(
-      milestone = c("Published", "Transmitted", "Acknowledged"),
+      milestone = factor(c("Published", "Transmitted", "Acknowledged"),
+                         levels = c("Published", "Transmitted", "Acknowledged")),
       count = c(sum(!is.na(s$published_date)), sum(!is.na(s$transmitted_date)),
                 sum(!is.na(s$acknowledgement_date)))
     )
     ggplotly(ggplot(x, aes(milestone, count, fill = milestone)) +
-      geom_col(show.legend = FALSE) + labs(x = NULL, y = "Sequences"))
+      geom_col() + theme(legend.position = "none") + labs(x = NULL, y = "Sequences"))
   })
 
   output$sequence_table <- renderDT({
@@ -445,7 +449,8 @@ server <- function(input, output, session) {
   output$validation_outcome_plot <- renderPlotly({
     x <- first_validation() |> count(validation_result)
     ggplotly(ggplot(x, aes(validation_result, n, fill = validation_result)) +
-      geom_col(show.legend = FALSE) + labs(x = NULL, y = "Sequences"))
+      geom_col() + coord_flip() + theme(legend.position = "none") +
+      labs(x = NULL, y = "Sequences"))
   })
 
   output$error_tool_plot <- renderPlotly({
@@ -478,7 +483,7 @@ server <- function(input, output, session) {
     x <- task_data()
     open <- sum(x$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue <- sum(x$task_status %in% c("Not Started", "In Progress", "Blocked") &
-                     x$due_date < Sys.Date(), na.rm = TRUE)
+                     x$due_date < raw_data()$dataset_info$as_of_date, na.rm = TRUE)
     completed <- sum(x$task_status == "Completed")
     layout_columns(
       value_box("Total tasks", scales::comma(nrow(x))),
@@ -500,7 +505,8 @@ server <- function(input, output, session) {
   output$task_status_plot <- renderPlotly({
     x <- task_data() |> count(task_status)
     ggplotly(ggplot(x, aes(task_status, n, fill = task_status)) +
-      geom_col(show.legend = FALSE) + coord_flip() + labs(x = NULL, y = "Tasks"))
+      geom_col() + coord_flip() + theme(legend.position = "none") +
+      labs(x = NULL, y = "Tasks"))
   })
 
   output$rework_plot <- renderPlotly({
@@ -514,10 +520,11 @@ server <- function(input, output, session) {
   output$overdue_plot <- renderPlotly({
     x <- task_data() |>
       filter(task_status %in% c("Not Started", "In Progress", "Blocked"),
-             !is.na(due_date), due_date < Sys.Date()) |>
-      count(priority)
+             !is.na(due_date), due_date < raw_data()$dataset_info$as_of_date) |>
+      count(priority) |>
+      mutate(priority = factor(priority, levels = c("Low", "Medium", "High", "Critical")))
     ggplotly(ggplot(x, aes(priority, n, fill = priority)) +
-      geom_col(show.legend = FALSE) + labs(x = NULL, y = "Overdue tasks"))
+      geom_col() + theme(legend.position = "none") + labs(x = NULL, y = "Overdue tasks"))
   })
 
   output$task_table <- renderDT({
@@ -537,7 +544,7 @@ server <- function(input, output, session) {
         "Authorities" = "authorities",
         "Publishers" = "publishers"
       ),
-      selected = "submissions"
+      selected = "validation_attempts"
     )
   })
 

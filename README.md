@@ -210,6 +210,16 @@ PGDATABASE=regulatory_analytics python analytics/build_report.py
 PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
 ```
 
+## First-pass failure model
+
+`r_dashboard/first_pass_model.R` fits a logistic regression to predict which sequences fail their first validation, and tests it on a later time period. It does **not** beat the simple comparisons, so it is a worked example of evaluating a model, not a tool to use. See the [results and charts](docs/first_pass_model.md).
+
+```bash
+PGDATABASE=regulatory_analytics Rscript r_dashboard/first_pass_model.R
+```
+
+Presenting this project? See the [walkthrough and likely questions](docs/project_walkthrough.md).
+
 ## Analytical questions
 
 - Which authorities have the highest submission volumes?
@@ -254,7 +264,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Model sequence-level first-pass failure, and add timestamps fine enough to study handovers.
+2. Add timestamps fine enough to study handovers.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.

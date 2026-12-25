@@ -144,6 +144,18 @@ jobs:
             any::tune
             any::ranger
             any::forecast
+            any::shiny
+            any::bslib
+            any::bsicons
+            any::plotly
+            any::DT
+            any::skimr
+            any::scales
+            any::janitor
+            any::naniar
+            any::DataExplorer
+            any::GGally
+            any::moments
       - name: Load database
         run: psql -v ON_ERROR_STOP=1 -q -f database/regulatory_analytics_project.sql
       - name: Run advanced analytics
@@ -151,6 +163,16 @@ jobs:
         run: |
           Rscript advanced_analytics.R
           cat advanced_analytics_output/05_test_metrics.csv
+      - name: Run first-pass failure model and check its report is current
+        run: |
+          Rscript r_dashboard/first_pass_model.R
+          git diff --exit-code docs/first_pass_model.md
+      - name: Smoke test the Shiny app
+        working-directory: r_dashboard
+        run: Rscript smoke_test.R
+      - name: Run exploratory analysis script
+        working-directory: r_dashboard
+        run: Rscript eda_techniques.R
       - uses: actions/upload-artifact@v4
         with:
           name: advanced-analytics-output

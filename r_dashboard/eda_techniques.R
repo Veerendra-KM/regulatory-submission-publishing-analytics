@@ -14,6 +14,7 @@ if (length(missing_packages)) {
        paste(sprintf('"%s"', missing_packages), collapse = ", "), "))")
 }
 
+library(DataExplorer)  # configure_report() only works when the package is attached
 library(DBI)
 library(dplyr)
 library(tidyr)
@@ -36,7 +37,8 @@ connect_regops <- function() {
     dbname = Sys.getenv("PGDATABASE"),
     user = Sys.getenv("PGUSER"),
     password = Sys.getenv("PGPASSWORD"),
-    sslmode = Sys.getenv("PGSSLMODE", "prefer")
+    sslmode = Sys.getenv("PGSSLMODE", "prefer"),
+    bigint = "integer"
   )
 }
 
@@ -93,7 +95,7 @@ categorical_profile <- function(data) {
 }
 
 outlier_profile <- function(data) {
-  vars <- names(data)[vapply(data, is.numeric, logical(1))]
+  vars <- names(data)[vapply(data, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(data), ignore.case = TRUE)]
   if (!length(vars)) return(tibble::tibble())
   dplyr::bind_rows(lapply(vars, function(v) {
     x <- data[[v]]
@@ -252,15 +254,11 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
   # 9. Automated HTML EDA report
   DataExplorer::create_report(
     data,
-    output_file = file.path(out_dir, "complete_eda_report.html"),
+    output_file = "complete_eda_report.html",
     output_dir = out_dir,
     report_title = paste("Exploratory Data Analysis:", dataset_name),
     y = NULL,
-    config = DataExplorer::configure_report(
-      add_to = c("introduce", "plot_intro", "plot_missing", "plot_histogram",
-                 "plot_density", "plot_bar", "plot_correlation",
-                 "plot_boxplot", "plot_scatterplot")
-    )
+    config = configure_report(add_plot_prcomp = FALSE, add_plot_qq = FALSE)
   )
 
   message("EDA completed. Outputs saved to: ", normalizePath(out_dir))
