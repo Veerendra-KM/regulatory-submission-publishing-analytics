@@ -120,6 +120,19 @@ CREATE TABLE dataset_info (
     as_of_date DATE NOT NULL
 );
 
+CREATE TABLE validation_error_codes (
+    error_code  TEXT PRIMARY KEY,
+    category    TEXT NOT NULL,
+    description TEXT NOT NULL
+);
+
+CREATE TABLE validation_errors (
+    error_id      BIGINT PRIMARY KEY,
+    validation_id BIGINT NOT NULL REFERENCES validation_attempts(validation_id) ON DELETE CASCADE,
+    error_code    TEXT NOT NULL REFERENCES validation_error_codes(error_code)
+);
+CREATE INDEX idx_validation_errors_validation ON validation_errors(validation_id);
+
 -- Useful indexes
 CREATE INDEX idx_submissions_received ON submissions(received_date);
 CREATE INDEX idx_submissions_status ON submissions(current_status);
@@ -171,7 +184,7 @@ CREATE FUNCTION rnd(key TEXT) RETURNS DOUBLE PRECISION
 LANGUAGE sql IMMUTABLE AS
 $$ SELECT (('x' || substr(md5(key), 1, 7))::bit(28)::int) / 268435456.0 $$;
 
--- 8. Plan 700 submission projects. Submission types follow the authority and
+-- 8. Plan 3,000 submission projects received from January 2022. Submission types follow the authority and
 --    product type: IND, NDA, BLA and Supplement are used only for FDA.
 CREATE TEMP TABLE plan_sub AS
 SELECT b.*,
@@ -195,12 +208,12 @@ FROM (
                     WHEN rnd('type' || g.n) < 0.72 THEN 'Renewal'
                     ELSE 'Response' END
            END AS submission_type,
-           DATE '2024-01-01' + floor(rnd('received' || g.n) * 1004)::int AS received_date
-    FROM generate_series(1,700) AS g(n)
+           DATE '2022-01-01' + floor(rnd('received' || g.n) * 1734)::int AS received_date
+    FROM generate_series(1,3000) AS g(n)
     JOIN products p ON p.product_id = 1 + ((g.n*7)%10)
 ) b;
 
--- 9. Plan 1-4 sequences per submission (1,750 records) as full timelines:
+-- 9. Plan 1-4 sequences per submission (7,500 records) as full timelines:
 --    start, publish, validate, transmit, acknowledge.
 CREATE TEMP TABLE plan_seq AS
 WITH base AS (
@@ -316,6 +329,27 @@ FROM plan_seq q
 CROSS JOIN dataset_info d
 CROSS JOIN LATERAL generate_series(1, CASE WHEN q.first_fails THEN 2 ELSE 1 END) AS a(attempt_no)
 WHERE (CASE WHEN a.attempt_no = 1 THEN q.publish_on ELSE q.valid_on END) <= d.as_of_date;
+
+-- 10b. One row per validation error. Codes are invented (SYN-...) and are not
+--      any authority's validation criteria. Their frequencies are designed in.
+INSERT INTO validation_error_codes VALUES
+    ('SYN-001', 'Navigation',     'Broken hyperlink or bookmark'),
+    ('SYN-002', 'PDF',            'PDF version or readability problem'),
+    ('SYN-003', 'XML',            'Invalid XML backbone'),
+    ('SYN-004', 'Content',        'Required document missing'),
+    ('SYN-005', 'File structure', 'File name or path rule broken'),
+    ('SYN-006', 'Integrity',      'Checksum mismatch'),
+    ('SYN-007', 'Lifecycle',      'Wrong lifecycle operation');
+
+INSERT INTO validation_errors (error_id, validation_id, error_code)
+SELECT va.validation_id*10 + e.k, va.validation_id,
+       CASE WHEN r.x < 0.30 THEN 'SYN-001' WHEN r.x < 0.50 THEN 'SYN-002'
+            WHEN r.x < 0.65 THEN 'SYN-003' WHEN r.x < 0.77 THEN 'SYN-004'
+            WHEN r.x < 0.87 THEN 'SYN-005' WHEN r.x < 0.94 THEN 'SYN-006'
+            ELSE 'SYN-007' END
+FROM validation_attempts va
+CROSS JOIN LATERAL generate_series(1, va.error_count) AS e(k)
+CROSS JOIN LATERAL (SELECT rnd('code' || va.validation_id || '-' || e.k) AS x) r;
 
 -- 11. Seven tasks per sequence, spread across the planned-to-published window.
 --     Due dates assume a 10-day plan, so slower sequences finish tasks late.

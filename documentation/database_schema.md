@@ -12,6 +12,8 @@ erDiagram
     SUBMISSIONS ||--o{ ECTD_SEQUENCES : "submission_id"
     ECTD_SEQUENCES ||--o{ VALIDATION_ATTEMPTS : "sequence_id"
     ECTD_SEQUENCES ||--o{ PUBLISHING_TASKS : "sequence_id"
+    VALIDATION_ATTEMPTS ||--o{ VALIDATION_ERRORS : "validation_id"
+    VALIDATION_ERROR_CODES ||--o{ VALIDATION_ERRORS : "error_code"
     SUBMISSIONS ||--o{ WORKFLOW_EVENTS : "submission_id"
     ECTD_SEQUENCES ||--o{ WORKFLOW_EVENTS : "sequence_id"
     PUBLISHERS ||--o{ PUBLISHING_TASKS : "assigned_to"
@@ -27,6 +29,8 @@ erDiagram
 | submissions | One submission request/project |
 | ectd_sequences | One sequence within a submission |
 | validation_attempts | One validation attempt for a sequence |
+| validation_errors | One error found by a validation attempt |
+| validation_error_codes | One invented error type |
 | publishing_tasks | One task associated with a sequence |
 | workflow_events | One recorded workflow milestone |
 | dataset_info | The single reporting date of the dataset |

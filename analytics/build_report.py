@@ -123,6 +123,10 @@ def main():
     hbar("rework_by_task.png", "Started tasks with rework, by task type (%)",
          [r["task_name"] for r in rework], [float(r["rework_pct"]) for r in rework], 3.6)
 
+    errors = query("SELECT * FROM v_error_pareto ORDER BY errors DESC, error_code")
+    hbar("error_pareto.png", "Validation errors by type",
+         [r["description"] for r in errors], [int(r["errors"]) for r in errors], 3.6)
+
     quality = query("SELECT * FROM v_data_quality ORDER BY check_id")
 
     scorecard = query("SELECT * FROM v_authority_scorecard ORDER BY authority_code")
@@ -143,6 +147,10 @@ def main():
         + table(ageing, {"age_bucket": "Days overdue", "open_tasks": "Open tasks"})
         + "\n## Validation outcomes by tool\n\n"
         + table(tools, {"validation_tool": "Tool", "attempts": "Attempts", "failed": "Failed"})
+        + "\n"
+        "## Validation errors by type\n\n"
+        + table(errors, {"error_code": "Code", "description": "Error", "errors": "Errors",
+                         "share_pct": "Share %", "cumulative_pct": "Cumulative %"})
         + "\n"
         "## Data-quality checks\n\n"
         + table(quality, {"check_id": "Check", "description": "Description",

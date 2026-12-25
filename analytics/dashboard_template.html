@@ -47,7 +47,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--muted)}
 <div id="tip"></div>
 <script>
 const DATA = /*DATA*/null;
-const [A, T, M, S, ONTIME, FN, FP, TURN, OPEN] = [0,1,2,3,4,5,6,7,8];
+const [A, T, M, S, ONTIME, FN, FP, TURN, OPEN, ERRS] = [0,1,2,3,4,5,6,7,8,9];
 const $ = id => document.getElementById(id);
 const uniq = a => [...new Set(a)].sort();
 const sum = a => a.reduce((x, y) => x + y, 0);
@@ -64,8 +64,8 @@ const table = (head, rows) => '<div class="scroll"><table><tr>' + head.map(h => 
   '</tr>' + rows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</table></div>';
 
 // Horizontal bars: items are [label, value, tooltip].
-function bars(items, max) {
-  const W = chartWidth(false), L = 110, R = 46, H = 24;
+function bars(items, max, L = 110, wide = false) {
+  const W = chartWidth(wide), R = 46, H = 24;
   max = max || Math.max(1, ...items.map(i => i[1] || 0));
   return `<svg viewBox="0 0 ${W} ${items.length * H}">` + items.map(([label, v, tip], i) => {
     const w = (W - L - R) * (v || 0) / max, y = i * H;
@@ -145,6 +145,9 @@ function render() {
 
   const work = [...open].map(([id, n]) => [DATA.publishers[id], n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
+  const errors = [...count(rows.flatMap(r => r[ERRS].map(c => [DATA.errorNames[c], 1])))]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
   const auths = uniq(rows.map(r => r[A])), types = uniq(rows.map(r => r[T]));
   const cells = count(rows.map(r => [r[A] + '|' + r[T], 1]));
   const top = Math.max(...cells.values());
@@ -165,6 +168,8 @@ function render() {
     card('Planned-to-published days (sequences)', hist.length ? columns(hist, chartWidth(false), 1) : '<p>No published sequences.</p>',
       hist.length ? table(['Days', 'Sequences'], hist) : '') +
     card('Open tasks by publisher, top 10', bars(work.slice(0, 10)), table(['Publisher', 'Open tasks'], work)) +
+    card('Validation errors by type', errors.length ? bars(errors, 0, 200, true) : '<p>No validation errors.</p>',
+      errors.length ? table(['Error', 'Count'], errors) : '', true) +
     card('Submissions by authority and type', heat, '', true);
 }
 

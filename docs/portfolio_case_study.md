@@ -32,8 +32,9 @@ The synthetic project contains:
 - 10 fictional products
 - 10 authority reference records
 - 20 fictional publishers
-- 700 submission records
-- 1,750 eCTD sequence records
+- 3,000 submission records received from January 2022
+- 7,500 eCTD sequence records
+- One record per validation error, with an invented error code
 - Multiple validation attempts for selected sequences
 - Seven publishing tasks per sequence
 - Workflow milestone events
