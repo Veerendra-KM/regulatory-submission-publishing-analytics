@@ -327,7 +327,7 @@ server <- function(input, output, session) {
   })
 
   output$monthly_plot <- renderPlotly({
-    x <- filtered_submissions() |> mutate(month = floor_date(received_date, "month")) |>
+    x <- filtered_submissions() |> mutate(month = lubridate::floor_date(received_date, "month")) |>
       count(month)
     p <- ggplot(x, aes(month, n, text = paste("Month:", month, "<br>Submissions:", n))) +
       geom_line(linewidth = 1, colour = "#176B87") + geom_point(size = 2, colour = "#176B87") +
