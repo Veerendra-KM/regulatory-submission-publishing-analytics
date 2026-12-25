@@ -14,6 +14,7 @@ if (length(missing_packages)) {
        paste(sprintf('"%s"', missing_packages), collapse = ", "), "))")
 }
 
+library(DataExplorer)  # configure_report() only works when the package is attached
 library(DBI)
 library(dplyr)
 library(tidyr)
@@ -257,7 +258,7 @@ run_eda <- function(data, dataset_name, output_root = OUTPUT_ROOT) {
     output_dir = out_dir,
     report_title = paste("Exploratory Data Analysis:", dataset_name),
     y = NULL,
-    config = DataExplorer::configure_report(add_plot_prcomp = FALSE, add_plot_qq = FALSE)
+    config = configure_report(add_plot_prcomp = FALSE, add_plot_qq = FALSE)
   )
 
   message("EDA completed. Outputs saved to: ", normalizePath(out_dir))
