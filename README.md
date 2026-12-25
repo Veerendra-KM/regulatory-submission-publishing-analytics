@@ -199,7 +199,7 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - The validation tool is assigned independently of the outcome.
 - Error codes (`SYN-001` to `SYN-007`) are invented, with broken links and PDF problems made the most common. They are not any authority's criteria.
 
-The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 it scored ROC AUC 0.60 and accuracy 0.80, but sensitivity was 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
+The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 on 3,000 submissions it scored ROC AUC 0.64 and accuracy 0.80, but sensitivity was below 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
 
 Most submissions are already acknowledged, because the data covers almost five years and a sequence takes weeks.
 
