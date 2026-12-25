@@ -31,7 +31,7 @@ theme_set(theme_minimal(base_size = 13))
 table_names <- c(
   "products", "authorities", "publishers", "submissions",
   "ectd_sequences", "validation_attempts", "publishing_tasks",
-  "workflow_events"
+  "workflow_events", "dataset_info"
 )
 
 connect_db <- function() {
@@ -313,7 +313,7 @@ server <- function(input, output, session) {
     open_tasks <- sum(task_scope$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue_tasks <- sum(
       task_scope$task_status %in% c("Not Started", "In Progress", "Blocked") &
-        task_scope$due_date < Sys.Date(), na.rm = TRUE
+        task_scope$due_date < raw_data()$dataset_info$as_of_date, na.rm = TRUE
     )
     layout_columns(
       value_box("Submissions", scales::comma(n), showcase = bsicons::bs_icon("files")),
@@ -478,7 +478,7 @@ server <- function(input, output, session) {
     x <- task_data()
     open <- sum(x$task_status %in% c("Not Started", "In Progress", "Blocked"))
     overdue <- sum(x$task_status %in% c("Not Started", "In Progress", "Blocked") &
-                     x$due_date < Sys.Date(), na.rm = TRUE)
+                     x$due_date < raw_data()$dataset_info$as_of_date, na.rm = TRUE)
     completed <- sum(x$task_status == "Completed")
     layout_columns(
       value_box("Total tasks", scales::comma(nrow(x))),
@@ -514,7 +514,7 @@ server <- function(input, output, session) {
   output$overdue_plot <- renderPlotly({
     x <- task_data() |>
       filter(task_status %in% c("Not Started", "In Progress", "Blocked"),
-             !is.na(due_date), due_date < Sys.Date()) |>
+             !is.na(due_date), due_date < raw_data()$dataset_info$as_of_date) |>
       count(priority)
     ggplotly(ggplot(x, aes(priority, n, fill = priority)) +
       geom_col(show.legend = FALSE) + labs(x = NULL, y = "Overdue tasks"))

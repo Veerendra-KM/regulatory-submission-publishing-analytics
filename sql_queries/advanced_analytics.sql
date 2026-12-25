@@ -49,10 +49,10 @@ ORDER BY days_late DESC;
 
 -- 5. Open overdue tasks
 SELECT task_id, task_name, task_status, priority, due_date,
-       CURRENT_DATE-due_date AS days_overdue
-FROM publishing_tasks
+       as_of_date-due_date AS days_overdue
+FROM publishing_tasks CROSS JOIN dataset_info
 WHERE task_status IN ('Not Started','In Progress','Blocked')
-  AND due_date < CURRENT_DATE
+  AND due_date < as_of_date
 ORDER BY days_overdue DESC;
 
 -- 6. Rolling three-month submission volume

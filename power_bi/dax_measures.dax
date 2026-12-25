@@ -122,7 +122,7 @@ CALCULATE (
         publishing_tasks[task_status]
             IN { "Not Started", "In Progress", "Blocked" }
             && NOT ISBLANK ( publishing_tasks[due_date] )
-            && publishing_tasks[due_date] < TODAY ()
+            && publishing_tasks[due_date] < MAX ( dataset_info[as_of_date] )
     )
 )
 

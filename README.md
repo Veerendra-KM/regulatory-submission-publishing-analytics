@@ -218,6 +218,8 @@ PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
 PGDATABASE=regulatory_analytics Rscript r_dashboard/first_pass_model.R
 ```
 
+Presenting this project? See the [walkthrough and likely questions](docs/project_walkthrough.md).
+
 ## Analytical questions
 
 - Which authorities have the highest submission volumes?

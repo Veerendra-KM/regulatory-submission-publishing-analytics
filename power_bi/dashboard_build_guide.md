@@ -20,6 +20,7 @@ This dashboard uses the synthetic PostgreSQL dataset in the `regops` schema. It 
    - `validation_attempts`
    - `publishing_tasks`
    - `workflow_events`
+   - `dataset_info` (the fixed reporting date; leave it unrelated to other tables)
    - `v_submission_overview`
    - `v_first_pass_validation`
    - `v_publishing_task_performance`

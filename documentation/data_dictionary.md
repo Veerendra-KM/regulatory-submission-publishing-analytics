@@ -23,6 +23,9 @@ All records are synthetic training data.
 - `team`: Publishing team.
 - `experience_years`: Synthetic years of experience.
 
+### `dataset_info`
+- `as_of_date`: Fixed reporting date of the synthetic data. Used for overdue and ageing measures.
+
 ## Operational tables
 
 ### `submissions`
