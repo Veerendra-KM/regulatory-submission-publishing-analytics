@@ -2,6 +2,8 @@
 
 This Shiny dashboard connects to the PostgreSQL `regops` schema created by the root repository's synthetic SQL generator.
 
+![Executive overview of the Shiny app](../docs/images/shiny_overview.png)
+
 ## Contents
 
 - Executive overview: submission volume, submitted count, on-time rate, first-pass validation and workload.
