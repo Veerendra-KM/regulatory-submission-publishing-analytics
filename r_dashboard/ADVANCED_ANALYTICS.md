@@ -35,7 +35,7 @@ Outputs are written to `advanced_analytics_output/`.
 - ROC AUC, accuracy, sensitivity and specificity.
 - Held-out predictions, confusion matrix and permutation-based variable importance.
 
-The model is a learning exercise on deterministic synthetic data. It is not a validated predictor of real publishing rework. A useful next iteration would use real, approved historical observations with timestamps and process context, define the prediction point, and validate on a later time period.
+The model is a learning exercise on repeatable synthetic data with designed-in patterns. It is not a validated predictor of real publishing rework. A useful next iteration would use real, approved historical observations with timestamps and process context, define the prediction point, and validate on a later time period.
 
 ### 2. Statistical process control
 

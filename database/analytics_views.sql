@@ -1,12 +1,12 @@
 -- Operational analytics views. Run after regulatory_analytics_project.sql.
 -- Synthetic training data only.
 --
--- Reporting date: the views use the latest received_date in the data, not
--- CURRENT_DATE, so the same data always gives the same numbers.
+-- Reporting date: the views use dataset_info.as_of_date, not CURRENT_DATE,
+-- so the same data always gives the same numbers.
 SET search_path TO regops, public;
 
 CREATE OR REPLACE VIEW v_as_of AS
-SELECT MAX(received_date) AS as_of_date FROM submissions;
+SELECT as_of_date FROM dataset_info;
 
 CREATE OR REPLACE VIEW v_monthly_intake AS
 WITH monthly AS (
@@ -30,7 +30,6 @@ SELECT DATE_TRUNC('month', validation_date)::date AS month,
            AS first_pass_pct
 FROM validation_attempts
 WHERE attempt_number = 1
-  AND validation_date::date <= (SELECT as_of_date FROM v_as_of)
 GROUP BY 1;
 
 CREATE OR REPLACE VIEW v_turnaround_by_authority AS
@@ -86,9 +85,15 @@ FROM authorities a
 JOIN subs USING (authority_id)
 LEFT JOIN val USING (authority_id);
 
--- Data-quality checks.
---   rule      : must always be zero; CI fails otherwise.
---   known_gap : a simplification in the synthetic generator. Reported, not failed.
+CREATE OR REPLACE VIEW v_rework_by_task AS
+SELECT task_name,
+       COUNT(*) AS started_tasks,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE rework_count > 0) / COUNT(*), 1) AS rework_pct
+FROM publishing_tasks
+WHERE task_status IN ('Completed', 'In Progress', 'Blocked')
+GROUP BY task_name;
+
+-- Data-quality checks. Every check is a rule that must be zero; CI fails otherwise.
 CREATE OR REPLACE VIEW v_data_quality AS
 SELECT 'DQ01' AS check_id, 'rule' AS kind, 'Sequence numbers not contiguous from 0' AS description,
        (SELECT COUNT(*) FROM (SELECT submission_id FROM ectd_sequences GROUP BY submission_id
@@ -113,23 +118,31 @@ SELECT 'DQ06', 'rule', 'Submitted/Acknowledged submission without submitted date
        (SELECT COUNT(*) FROM submissions WHERE current_status IN ('Submitted','Acknowledged')
           AND submitted_date IS NULL)
 UNION ALL
-SELECT 'DQ07', 'known_gap', 'Status Published but no published date',
+SELECT 'DQ07', 'rule', 'Status Published but no published date',
        (SELECT COUNT(*) FROM ectd_sequences WHERE sequence_status = 'Published' AND published_date IS NULL)
 UNION ALL
-SELECT 'DQ08', 'known_gap', 'Status In Progress but already has a published date',
+SELECT 'DQ08', 'rule', 'Status In Progress but already has a published date',
        (SELECT COUNT(*) FROM ectd_sequences WHERE sequence_status = 'In Progress' AND published_date IS NOT NULL)
 UNION ALL
-SELECT 'DQ09', 'known_gap', 'Transmitted with no published date',
+SELECT 'DQ09', 'rule', 'Transmitted with no published date',
        (SELECT COUNT(*) FROM ectd_sequences WHERE transmitted_date IS NOT NULL AND published_date IS NULL)
 UNION ALL
-SELECT 'DQ10', 'known_gap', 'On Hold/Cancelled submission with a submitted date',
+SELECT 'DQ10', 'rule', 'On Hold/Cancelled submission with a submitted date',
        (SELECT COUNT(*) FROM submissions WHERE current_status IN ('On Hold','Cancelled')
           AND submitted_date IS NOT NULL)
 UNION ALL
-SELECT 'DQ11', 'known_gap', 'Validation attempt dated after transmission',
+SELECT 'DQ11', 'rule', 'Validation attempt dated after transmission',
        (SELECT COUNT(*) FROM validation_attempts va JOIN ectd_sequences es USING (sequence_id)
           WHERE va.validation_date::date > es.transmitted_date)
 UNION ALL
-SELECT 'DQ12', 'known_gap', 'Validation attempt dated after the reporting date',
+SELECT 'DQ12', 'rule', 'Validation attempt dated after the reporting date',
        (SELECT COUNT(*) FROM validation_attempts
-          WHERE validation_date::date > (SELECT as_of_date FROM v_as_of));
+          WHERE validation_date::date > (SELECT as_of_date FROM v_as_of))
+UNION ALL
+SELECT 'DQ13', 'rule', 'Milestone or completion dated after the reporting date',
+       (SELECT COUNT(*) FROM workflow_events, v_as_of WHERE event_date::date > as_of_date)
+     + (SELECT COUNT(*) FROM publishing_tasks, v_as_of WHERE completion_date > as_of_date)
+UNION ALL
+SELECT 'DQ14', 'rule', 'Task completed after its sequence was published',
+       (SELECT COUNT(*) FROM publishing_tasks t JOIN ectd_sequences es USING (sequence_id)
+          WHERE t.completion_date > es.published_date)

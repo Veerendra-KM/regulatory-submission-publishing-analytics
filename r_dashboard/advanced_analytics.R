@@ -62,6 +62,8 @@ tasks <- read_regops("publishing_tasks")
 # ---------------------------------------------------------------------------
 
 model_data <- tasks |>
+  # Rework can only happen once a task has started.
+  filter(task_status %in% c("Completed", "In Progress", "Blocked")) |>
   left_join(sequences, by = "sequence_id") |>
   left_join(submissions, by = "submission_id") |>
   left_join(authorities |> select(authority_id, authority_region = region),
@@ -156,7 +158,7 @@ if (nrow(class_counts) < 2 || any(class_counts$n < 5)) {
 # ---------------------------------------------------------------------------
 # 2. Statistical process control: Individuals / Moving Range chart.
 # Measure: planned-to-published elapsed calendar days, by sequence.
-# This synthetic data is deterministic and must not be treated as a validated
+# This synthetic data is generated and must not be treated as a validated
 # stable process baseline. Control limits are exploratory only.
 # ---------------------------------------------------------------------------
 
@@ -319,7 +321,7 @@ writeLines(
     paste("Publishing task rows:", nrow(tasks)),
     "",
     "Interpretation and governance:",
-    "- The database is synthetic, deterministic training data.",
+    "- The database is synthetic, repeatable training data.",
     "- The rework classifier predicts a synthetic label and is not an operational decision tool.",
     "- Cross-validation and held-out metrics are estimates, not guarantees of future performance.",
     "- Review class balance, precision/recall, calibration, subgroup performance and temporal validation.",
