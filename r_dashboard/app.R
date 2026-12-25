@@ -51,7 +51,8 @@ connect_db <- function() {
     dbname = Sys.getenv("PGDATABASE"),
     user = Sys.getenv("PGUSER"),
     password = Sys.getenv("PGPASSWORD"),
-    sslmode = Sys.getenv("PGSSLMODE", "prefer")
+    sslmode = Sys.getenv("PGSSLMODE", "prefer"),
+    bigint = "integer"
   )
 }
 

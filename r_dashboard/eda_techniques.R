@@ -36,7 +36,8 @@ connect_regops <- function() {
     dbname = Sys.getenv("PGDATABASE"),
     user = Sys.getenv("PGUSER"),
     password = Sys.getenv("PGPASSWORD"),
-    sslmode = Sys.getenv("PGSSLMODE", "prefer")
+    sslmode = Sys.getenv("PGSSLMODE", "prefer"),
+    bigint = "integer"
   )
 }
 
@@ -93,7 +94,7 @@ categorical_profile <- function(data) {
 }
 
 outlier_profile <- function(data) {
-  vars <- names(data)[vapply(data, is.numeric, logical(1))]
+  vars <- names(data)[vapply(data, is.numeric, logical(1)) & !grepl("(^id$|_id$)", names(data), ignore.case = TRUE)]
   if (!length(vars)) return(tibble::tibble())
   dplyr::bind_rows(lapply(vars, function(v) {
     x <- data[[v]]
