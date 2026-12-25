@@ -113,7 +113,7 @@ flowchart LR
 
 ### Submission publishing lifecycle
 
-The intended operational flow. The generated data does not follow it in every record (see [data quality](#data-quality)).
+The operational flow that the synthetic timelines follow.
 
 ```mermaid
 flowchart TD
@@ -167,7 +167,7 @@ mindmap
 
 [`docs/dashboard.html`](docs/dashboard.html) is a single file with no server or internet connection needed. Download it and open it in a browser. GitHub shows the source rather than running it.
 
-It filters by authority, year received and submission type, and every chart has a table view. Submission types cluster by authority (for example, FDA has no NDA records) because of how the data is generated.
+It filters by authority, year received and submission type, and every chart has a table view.
 
 ![Interactive dashboard](docs/images/dashboard_preview.png)
 
@@ -179,21 +179,25 @@ All figures come from the synthetic dataset, so they show how the analysis works
 |---|---|
 | ![Monthly submission intake](docs/images/monthly_intake.png) | ![Submissions by status](docs/images/submission_status.png) |
 | ![First-pass validation trend](docs/images/first_pass_trend.png) | ![Turnaround by authority](docs/images/turnaround_by_authority.png) |
-| ![Open task ageing](docs/images/open_task_ageing.png) | ![Known data gaps](docs/images/data_quality_gaps.png) |
+| ![Open task ageing](docs/images/open_task_ageing.png) | ![Rework by task type](docs/images/rework_by_task.png) |
 
 ### Data quality
 
-`tests/data_quality_checks.sql` separates two kinds of check:
+`tests/data_quality_checks.sql` runs 14 checks on sequence numbering, event chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
 
-- **Rules** (sequence numbering, attempt numbering, event chronology and similar) must have zero violations. CI fails otherwise.
-- **Known gaps** are inconsistencies in the generator, such as sequences marked Published with no published date. They are counted and reported, not hidden.
+### How the synthetic data behaves
 
-Read these before interpreting the charts:
+The generator builds each sequence as one timeline up to a fixed reporting date of 30 September 2026. Its values are pseudo-random but repeatable, so every load is identical. These patterns are **designed in**, so finding them demonstrates the method and is not evidence about real regulators or teams:
 
-- Validation failures occur only under one tool because the generator derives both from the sequence number.
-- Most open tasks look long overdue because the generator never completes them.
-- The rework classifier has no predictive value on this data. In the CI run of 24 December 2026 it never predicted rework (sensitivity 0, ROC AUC 0.33), and its 81% accuracy is what always answering "no rework" gives.
-- Planned dates run past the reporting date. The first-pass trend leaves out attempts dated after it; the other KPIs include all records.
+- IND, NDA, BLA and Supplement are used only for FDA; other authorities use MAA, Variation, Renewal and Response.
+- FDA and EMA work takes longer and fails first-pass validation more often.
+- First-pass failure is likelier for initial sequences and less experienced lead publishers.
+- Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
+- The validation tool is assigned independently of the outcome.
+
+The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 it scored ROC AUC 0.60 and accuracy 0.80, but sensitivity was 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
+
+Most submissions are already acknowledged, because the data covers almost three years and a sequence takes weeks.
 
 ### Rebuild the charts
 
@@ -250,7 +254,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Fix the known data gaps in the generator, then promote those checks to rules.
+2. Model sequence-level first-pass failure, and add timestamps fine enough to study handovers.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.

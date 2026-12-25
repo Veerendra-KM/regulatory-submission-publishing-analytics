@@ -116,6 +116,10 @@ CREATE TABLE workflow_events (
     event_notes    VARCHAR(250)
 );
 
+CREATE TABLE dataset_info (
+    as_of_date DATE NOT NULL
+);
+
 -- Useful indexes
 CREATE INDEX idx_submissions_received ON submissions(received_date);
 CREATE INDEX idx_submissions_status ON submissions(current_status);
@@ -157,150 +161,229 @@ SELECT g,
        1 + ((g*3)%12)
 FROM generate_series(1,20) AS g;
 
--- 8. Generate 700 synthetic submission projects across 2024-2026
+
+-- Reporting date of the synthetic dataset. Nothing has "happened" after it.
+INSERT INTO dataset_info VALUES (DATE '2026-09-30');
+
+-- Repeatable pseudo-random number in [0,1) from a text key, so every load
+-- produces identical data.
+CREATE FUNCTION rnd(key TEXT) RETURNS DOUBLE PRECISION
+LANGUAGE sql IMMUTABLE AS
+$$ SELECT (('x' || substr(md5(key), 1, 7))::bit(28)::int) / 268435456.0 $$;
+
+-- 8. Plan 700 submission projects. Submission types follow the authority and
+--    product type: IND, NDA, BLA and Supplement are used only for FDA.
+CREATE TEMP TABLE plan_sub AS
+SELECT b.*,
+       b.received_date + (14 + floor(rnd('target' || n) * 14))::int AS target_date,
+       -- Only recent work sits on hold; older stalled projects would be closed.
+       CASE WHEN rnd('stop' || n) < 0.03 THEN 'Cancelled'
+            WHEN rnd('stop' || n) < 0.12 AND received_date > DATE '2026-05-31' THEN 'On Hold' END AS stopped
+FROM (
+    SELECT g.n, p.product_id, 1 + ((g.n*3)%10) AS authority_id,
+           1 + ((g.n*11)%20) AS lead_publisher_id,
+           CASE
+             WHEN 1 + ((g.n*3)%10) = 1 THEN
+               CASE WHEN rnd('type' || g.n) < 0.15 THEN 'IND'
+                    WHEN rnd('type' || g.n) < 0.35 THEN
+                         CASE WHEN p.product_type = 'Small Molecule' THEN 'NDA' ELSE 'BLA' END
+                    WHEN rnd('type' || g.n) < 0.75 THEN 'Supplement'
+                    ELSE 'Response' END
+             ELSE
+               CASE WHEN rnd('type' || g.n) < 0.20 THEN 'MAA'
+                    WHEN rnd('type' || g.n) < 0.60 THEN 'Variation'
+                    WHEN rnd('type' || g.n) < 0.72 THEN 'Renewal'
+                    ELSE 'Response' END
+           END AS submission_type,
+           DATE '2024-01-01' + floor(rnd('received' || g.n) * 1004)::int AS received_date
+    FROM generate_series(1,700) AS g(n)
+    JOIN products p ON p.product_id = 1 + ((g.n*7)%10)
+) b;
+
+-- 9. Plan 1-4 sequences per submission (1,750 records) as full timelines:
+--    start, publish, validate, transmit, acknowledge.
+CREATE TEMP TABLE plan_seq AS
+WITH base AS (
+    SELECT s.n AS submission_id, s.n*10 + q.seq AS sequence_id, q.seq,
+           s.stopped, s.authority_id, s.lead_publisher_id,
+           s.received_date + q.seq*35 + floor(rnd('start' || (s.n*10 + q.seq)) * 3)::int AS planned_date
+    FROM plan_sub s
+    CROSS JOIN LATERAL generate_series(0, (s.n%4)::int) AS q(seq)
+), built AS (
+    SELECT b.*,
+           b.planned_date
+             + (4 + floor(rnd('turn' || b.sequence_id) * 9)
+                  + floor(rnd('turn2' || b.sequence_id) * 5)
+                  + CASE WHEN b.authority_id IN (1,2) THEN 2 ELSE 0 END
+                  + CASE WHEN b.seq = 0 THEN 2 ELSE 0 END)::int AS publish_on,
+           -- First-attempt failure is likelier for initial sequences, FDA/EMA
+           -- and less experienced lead publishers.
+           rnd('fail' || b.sequence_id) <
+             0.10 + CASE WHEN b.seq = 0 THEN 0.12 ELSE 0 END
+                  + CASE WHEN b.authority_id IN (1,2) THEN 0.06 ELSE 0 END
+                  + (12 - p.experience_years) * 0.012 AS first_fails
+    FROM base b
+    JOIN publishers p ON p.publisher_id = b.lead_publisher_id
+), validated AS (
+    SELECT *,
+           publish_on + CASE WHEN first_fails
+             THEN 1 + floor(rnd('fix' || sequence_id) * 3)::int ELSE 0 END AS valid_on
+    FROM built
+), sent AS (
+    SELECT *, valid_on + floor(rnd('send' || sequence_id) * 3)::int AS send_on
+    FROM validated
+)
+SELECT *, send_on + 1 + floor(rnd('ack' || sequence_id) * 3)::int AS ack_on
+FROM sent;
+
+-- Stopped work never gets past drafting.
+UPDATE plan_seq SET publish_on = NULL, valid_on = NULL, send_on = NULL, ack_on = NULL
+WHERE stopped IS NOT NULL;
+
 INSERT INTO submissions (
     submission_id, submission_ref, product_id, authority_id, lead_publisher_id,
     submission_type, application_number, eSubmission_format, current_status,
     received_date, target_date, submitted_date
 )
 SELECT
-    n,
-    'REG-' || TO_CHAR(n,'FM000000'),
-    1 + ((n*7)%10),
-    1 + ((n*3)%10),
-    1 + ((n*11)%20),
-    (ARRAY['IND','NDA','BLA','MAA','Variation','Supplement','Renewal','Response'])[((n*5)%8)+1],
-    'APP-' || (100000 + n)::text,
-    CASE WHEN n%18=0 THEN 'NeeS' ELSE 'eCTD' END,
+    s.n, 'REG-' || TO_CHAR(s.n,'FM000000'), s.product_id, s.authority_id, s.lead_publisher_id,
+    s.submission_type, 'APP-' || (100000 + s.n)::text,
+    CASE WHEN s.n%18=0 THEN 'NeeS' ELSE 'eCTD' END,
     CASE
-      WHEN n%23=0 THEN 'On Hold'
-      WHEN n%29=0 THEN 'Cancelled'
-      WHEN n%7=0 THEN 'Acknowledged'
-      WHEN n%5=0 THEN 'Submitted'
-      WHEN n%4=0 THEN 'Validation'
-      WHEN n%3=0 THEN 'Publishing'
-      WHEN n%2=0 THEN 'QC'
-      ELSE 'In Progress'
+      WHEN s.stopped IS NOT NULL THEN s.stopped
+      WHEN q.ack_on <= d.as_of_date THEN 'Acknowledged'
+      WHEN q.send_on <= d.as_of_date THEN 'Submitted'
+      WHEN q.valid_on <= d.as_of_date THEN 'Ready to Submit'
+      WHEN q.publish_on <= d.as_of_date THEN 'Validation'
+      WHEN q.publish_on - d.as_of_date <= 4 THEN 'Publishing'
+      WHEN q.publish_on - d.as_of_date <= 8 THEN 'QC'
+      WHEN q.planned_date <= d.as_of_date THEN 'In Progress'
+      ELSE 'New'
     END,
-    DATE '2024-01-01' + ((n*13)%1000)::INTEGER,
-    DATE '2024-01-01' + ((n*13)%1000)::INTEGER + (10 + (n%22))::INTEGER,
-    CASE
-      WHEN n%7=0 OR n%5=0
-      THEN DATE '2024-01-01' + ((n*13)%1000)::INTEGER + (5 + (n%18))::INTEGER
-      ELSE NULL
-    END
-FROM generate_series(1,700) AS n;
+    s.received_date, s.target_date,
+    CASE WHEN q.send_on <= d.as_of_date THEN q.send_on END
+FROM plan_sub s
+JOIN plan_seq q ON q.submission_id = s.n AND q.seq = 0
+CROSS JOIN dataset_info d;
 
--- 9. Generate 1-4 sequences per submission (about 1,400 records)
 INSERT INTO ectd_sequences (
     sequence_id, submission_id, sequence_number, sequence_type,
     lifecycle_operation, sequence_status, planned_date, published_date,
     transmitted_date, acknowledgement_date, publishing_tool
 )
 SELECT
-    s.submission_id*10 + q.seq,
-    s.submission_id,
-    q.seq,
-    CASE WHEN q.seq=0 THEN 'Initial' WHEN q.seq=1 THEN 'Amendment'
-         WHEN q.seq=2 THEN 'Response' ELSE 'Supplement' END,
-    CASE WHEN q.seq=0 THEN 'New' WHEN q.seq=1 THEN 'Replace'
-         WHEN q.seq=2 THEN 'Append' ELSE 'Delete/Replace' END,
+    q.sequence_id, q.submission_id, q.seq,
+    (ARRAY['Initial','Amendment','Response','Supplement'])[q.seq+1],
+    (ARRAY['New','Replace','Append','Delete/Replace'])[q.seq+1],
     CASE
-      WHEN s.current_status='Acknowledged' AND q.seq=0 THEN 'Acknowledged'
-      WHEN s.current_status='Submitted' AND q.seq=0 THEN 'Transmitted'
-      WHEN s.current_status IN ('Publishing','Validation') AND q.seq=0 THEN 'In Progress'
-      WHEN q.seq=0 THEN 'Published'
+      WHEN q.stopped = 'Cancelled' THEN 'Cancelled'
+      WHEN q.ack_on <= d.as_of_date THEN 'Acknowledged'
+      WHEN q.send_on <= d.as_of_date THEN 'Transmitted'
+      WHEN q.valid_on <= d.as_of_date THEN 'Validated'
+      WHEN q.publish_on <= d.as_of_date THEN 'Published'
+      WHEN q.planned_date <= d.as_of_date THEN 'In Progress'
       ELSE 'Planned'
     END,
-    s.received_date + (q.seq*30)::INTEGER,
-    CASE WHEN q.seq=0 AND s.current_status NOT IN ('New','In Progress','QC','On Hold','Cancelled')
-         THEN s.received_date + 5 + (s.submission_id%9)::INTEGER ELSE NULL END,
-    CASE WHEN q.seq=0 AND s.submitted_date IS NOT NULL THEN s.submitted_date ELSE NULL END,
-    CASE WHEN q.seq=0 AND s.current_status='Acknowledged'
-         THEN s.submitted_date + 2 ELSE NULL END,
-    CASE WHEN s.submission_id%2=0 THEN 'Lorenz DocuBridge' ELSE 'Publishing Tool X' END
-FROM submissions s
-CROSS JOIN LATERAL generate_series(0, (s.submission_id%4)) AS q(seq);
+    q.planned_date,
+    CASE WHEN q.publish_on <= d.as_of_date THEN q.publish_on END,
+    CASE WHEN q.send_on <= d.as_of_date THEN q.send_on END,
+    CASE WHEN q.ack_on <= d.as_of_date THEN q.ack_on END,
+    CASE WHEN rnd('pubtool' || q.sequence_id) < 0.5 THEN 'Lorenz DocuBridge' ELSE 'Publishing Tool X' END
+FROM plan_seq q
+CROSS JOIN dataset_info d;
 
--- 10. Generate validation attempts. Some sequences have repeat attempts.
+-- 10. Validation attempts for published sequences. A failed first attempt is
+--     repeated after a fix. The tool is assigned independently of the outcome.
 INSERT INTO validation_attempts (
     validation_id, sequence_id, attempt_number, validation_date,
     validation_tool, validation_profile, validation_result, error_count, warning_count
 )
 SELECT
-    es.sequence_id*10 + a.attempt_no,
-    es.sequence_id,
+    q.sequence_id*10 + a.attempt_no,
+    q.sequence_id,
     a.attempt_no,
-    (COALESCE(es.published_date, es.planned_date) + (a.attempt_no*2))::timestamp,
-    CASE WHEN es.sequence_id%2=0 THEN 'Lorenz eValidator' ELSE 'Validator Suite Y' END,
-    CASE
-      WHEN s.authority_id=1 THEN 'FDA eCTD'
-      WHEN s.authority_id=2 THEN 'EU eCTD'
-      WHEN s.authority_id=3 THEN 'Health Canada eCTD'
-      ELSE 'Regional eCTD'
-    END,
-    CASE
-      WHEN a.attempt_no=1 AND es.sequence_id%6=0 THEN 'Failed'
-      WHEN es.sequence_id%13=0 THEN 'Passed with Warnings'
-      ELSE 'Passed'
-    END,
-    CASE WHEN a.attempt_no=1 AND es.sequence_id%6=0 THEN 1+(es.sequence_id%7) ELSE 0 END,
-    es.sequence_id%4
-FROM ectd_sequences es
-JOIN submissions s ON s.submission_id=es.submission_id
-CROSS JOIN LATERAL generate_series(1, CASE WHEN es.sequence_id%6=0 THEN 2 ELSE 1 END) AS a(attempt_no)
-WHERE es.sequence_number=0 OR es.sequence_id%3=0;
+    (CASE WHEN a.attempt_no = 1 THEN q.publish_on ELSE q.valid_on END)::timestamp,
+    CASE WHEN rnd('valtool' || q.sequence_id) < 0.6 THEN 'Lorenz eValidator' ELSE 'Validator Suite Y' END,
+    CASE q.authority_id WHEN 1 THEN 'FDA eCTD' WHEN 2 THEN 'EU eCTD'
+         WHEN 3 THEN 'Health Canada eCTD' ELSE 'Regional eCTD' END,
+    CASE WHEN a.attempt_no = 1 AND q.first_fails THEN 'Failed'
+         WHEN rnd('warn' || q.sequence_id) < 0.12 THEN 'Passed with Warnings'
+         ELSE 'Passed' END,
+    CASE WHEN a.attempt_no = 1 AND q.first_fails
+         THEN 1 + floor(rnd('errors' || q.sequence_id) * 7)::int ELSE 0 END,
+    floor(rnd('warnings' || q.sequence_id || '-' || a.attempt_no) * 4)::int
+FROM plan_seq q
+CROSS JOIN dataset_info d
+CROSS JOIN LATERAL generate_series(1, CASE WHEN q.first_fails THEN 2 ELSE 1 END) AS a(attempt_no)
+WHERE (CASE WHEN a.attempt_no = 1 THEN q.publish_on ELSE q.valid_on END) <= d.as_of_date;
 
--- 11. Generate task workflow for each sequence
+-- 11. Seven tasks per sequence, spread across the planned-to-published window.
+--     Due dates assume a 10-day plan, so slower sequences finish tasks late.
+--     Rework is likelier for XML/hyperlink work and less experienced assignees,
+--     and only exists on tasks that have started.
 INSERT INTO publishing_tasks (
     task_id, sequence_id, assigned_to, task_name, task_status, priority,
     start_date, due_date, completion_date, rework_count
 )
+WITH task AS (
+    SELECT q.sequence_id, q.stopped, t.task_no, q.planned_date,
+           1 + ((q.sequence_id+t.task_no)%20) AS assigned_to,
+           (ARRAY['Document QC','Hyperlink QC','PDF Processing','XML Backbone','Publishing','Technical QC','Submission Package QC'])[t.task_no] AS task_name,
+           q.planned_date + ((t.task_no-1) * COALESCE(q.publish_on - q.planned_date, 10)) / 7 AS begins,
+           q.planned_date + CEIL(t.task_no * COALESCE(q.publish_on - q.planned_date, 10) / 7.0)::int AS ends,
+           q.planned_date + CEIL(t.task_no * 10 / 7.0)::int AS due
+    FROM plan_seq q
+    CROSS JOIN generate_series(1,7) AS t(task_no)
+), state AS (
+    SELECT task.*,
+           CASE
+             WHEN stopped = 'Cancelled' THEN 'Cancelled'
+             WHEN stopped = 'On Hold' AND begins <= d.as_of_date THEN 'Blocked'
+             WHEN stopped = 'On Hold' THEN 'Not Started'
+             WHEN ends <= d.as_of_date THEN 'Completed'
+             WHEN begins <= d.as_of_date THEN
+               CASE WHEN rnd('block' || sequence_id || '-' || task_no) < 0.10 THEN 'Blocked' ELSE 'In Progress' END
+             ELSE 'Not Started'
+           END AS status
+    FROM task CROSS JOIN dataset_info d
+)
 SELECT
-    es.sequence_id*10 + t.task_no,
-    es.sequence_id,
-    1 + ((es.sequence_id+t.task_no)%20),
-    (ARRAY['Document QC','Hyperlink QC','PDF Processing','XML Backbone','Publishing','Technical QC','Submission Package QC'])[((t.task_no-1)%7)+1],
-    CASE
-      WHEN es.sequence_status IN ('Acknowledged','Transmitted','Validated') THEN 'Completed'
-      WHEN t.task_no=1 AND es.sequence_id%5<>0 THEN 'Completed'
-      WHEN es.sequence_id%11=0 THEN 'Blocked'
-      WHEN es.sequence_id%4=0 THEN 'In Progress'
-      ELSE 'Not Started'
-    END,
-    CASE WHEN es.sequence_id%17=0 THEN 'Critical'
-         WHEN es.sequence_id%5=0 THEN 'High'
-         WHEN es.sequence_id%3=0 THEN 'Medium' ELSE 'Low' END,
-    es.planned_date,
-    es.planned_date + (2+t.task_no)::INTEGER,
-    CASE WHEN es.sequence_status IN ('Acknowledged','Transmitted','Validated')
-              OR (t.task_no=1 AND es.sequence_id%5<>0)
-         THEN es.planned_date + t.task_no ELSE NULL END,
-    CASE WHEN es.sequence_id%19=0 THEN 2 WHEN es.sequence_id%7=0 THEN 1 ELSE 0 END
-FROM ectd_sequences es
-CROSS JOIN generate_series(1,7) AS t(task_no);
+    s.sequence_id*10 + s.task_no, s.sequence_id, s.assigned_to, s.task_name, s.status,
+    CASE WHEN rnd('prio' || s.sequence_id) < 0.08 THEN 'Critical'
+         WHEN rnd('prio' || s.sequence_id) < 0.28 THEN 'High'
+         WHEN rnd('prio' || s.sequence_id) < 0.65 THEN 'Medium' ELSE 'Low' END,
+    CASE WHEN s.status IN ('Completed','In Progress','Blocked') THEN s.begins END,
+    s.due,
+    CASE WHEN s.status = 'Completed' THEN s.ends END,
+    CASE WHEN s.status IN ('Completed','In Progress','Blocked')
+          AND rnd('rework' || s.sequence_id || '-' || s.task_no) <
+              0.04 + (12 - p.experience_years) * 0.018
+              + CASE WHEN s.task_name IN ('XML Backbone','Hyperlink QC') THEN 0.15 ELSE 0 END
+         THEN 1 + (rnd('rework2' || s.sequence_id || '-' || s.task_no) < 0.2)::int ELSE 0 END
+FROM state s
+JOIN publishers p ON p.publisher_id = s.assigned_to;
 
--- 12. Generate workflow milestones
+-- 12. Workflow milestones, recorded only when they have happened.
 INSERT INTO workflow_events (
     event_id, submission_id, sequence_id, event_type, event_date, event_status, event_notes
 )
 SELECT
-    es.sequence_id*10 + ev.event_no,
-    es.submission_id,
-    es.sequence_id,
-    (ARRAY['Request Received','Publishing Started','Published','Validation Completed','Transmitted','Acknowledged']) [ev.event_no],
-    (es.planned_date + (ev.event_no*2))::timestamp,
-    es.sequence_status,
-    'Synthetic training milestone'
-FROM ectd_sequences es
-CROSS JOIN generate_series(1,6) AS ev(event_no)
-WHERE ev.event_no <= CASE
-    WHEN es.sequence_status='Acknowledged' THEN 6
-    WHEN es.sequence_status='Transmitted' THEN 5
-    WHEN es.sequence_status='Validated' THEN 4
-    WHEN es.sequence_status='Published' THEN 3
-    WHEN es.sequence_status='In Progress' THEN 2
-    ELSE 1 END;
+    q.sequence_id*10 + ev.event_no, q.submission_id, q.sequence_id, ev.event_type,
+    ev.event_on::timestamp, es.sequence_status, 'Synthetic training milestone'
+FROM plan_seq q
+JOIN ectd_sequences es ON es.sequence_id = q.sequence_id
+CROSS JOIN dataset_info d
+CROSS JOIN LATERAL (VALUES
+    (1, 'Request Received', q.planned_date),
+    (2, 'Publishing Started', q.planned_date),
+    (3, 'Published', q.publish_on),
+    (4, 'Validation Completed', q.valid_on),
+    (5, 'Transmitted', q.send_on),
+    (6, 'Acknowledged', q.ack_on)
+) AS ev(event_no, event_type, event_on)
+WHERE ev.event_on <= d.as_of_date;
+
+DROP TABLE plan_sub, plan_seq;
 
 -- 13. Analytical views
 CREATE VIEW v_submission_overview AS

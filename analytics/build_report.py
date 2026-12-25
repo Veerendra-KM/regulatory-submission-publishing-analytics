@@ -119,11 +119,11 @@ def main():
     hbar("open_task_ageing.png", f"Open publishing tasks by days overdue at {as_of}",
          [r["age_bucket"] for r in ageing], [int(r["open_tasks"]) for r in ageing], 3.2)
 
+    rework = query("SELECT * FROM v_rework_by_task ORDER BY rework_pct DESC, task_name")
+    hbar("rework_by_task.png", "Started tasks with rework, by task type (%)",
+         [r["task_name"] for r in rework], [float(r["rework_pct"]) for r in rework], 3.6)
+
     quality = query("SELECT * FROM v_data_quality ORDER BY check_id")
-    gaps = [r for r in quality if r["kind"] == "known_gap"]
-    hbar("data_quality_gaps.png", "Records affected by known data gaps",
-         [f"{r['check_id']}  {r['description']}" for r in gaps],
-         [int(r["violations"]) for r in gaps], 3.4)
 
     scorecard = query("SELECT * FROM v_authority_scorecard ORDER BY authority_code")
     tools = query(
@@ -143,10 +143,9 @@ def main():
         + table(ageing, {"age_bucket": "Days overdue", "open_tasks": "Open tasks"})
         + "\n## Validation outcomes by tool\n\n"
         + table(tools, {"validation_tool": "Tool", "attempts": "Attempts", "failed": "Failed"})
-        + "\nThe generator ties both the tool and the failure to the sequence number's "
-        "divisibility, so this split says nothing about either tool.\n\n"
+        + "\n"
         "## Data-quality checks\n\n"
-        + table(quality, {"check_id": "Check", "kind": "Kind", "description": "Description",
+        + table(quality, {"check_id": "Check", "description": "Description",
                           "violations": "Violations"}),
         encoding="utf-8",
     )
