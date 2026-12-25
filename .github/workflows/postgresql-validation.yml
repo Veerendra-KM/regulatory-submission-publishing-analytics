@@ -151,6 +151,10 @@ jobs:
         run: |
           Rscript advanced_analytics.R
           cat advanced_analytics_output/05_test_metrics.csv
+      - name: Run first-pass failure model and check its report is current
+        run: |
+          Rscript r_dashboard/first_pass_model.R
+          git diff --exit-code docs/first_pass_model.md
       - uses: actions/upload-artifact@v4
         with:
           name: advanced-analytics-output
