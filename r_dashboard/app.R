@@ -170,6 +170,18 @@ ui <- page_sidebar(
       card(card_header("Publishing task register"), DTOutput("task_table"))
     ),
     nav_panel(
+      "Handovers",
+      br(),
+      p("Wait from one task's completion to the next task's start in the same sequence, in calendar hours. Weekends and working patterns are not modelled."),
+      uiOutput("handover_kpis"),
+      layout_columns(
+        card(card_header("Median wait by handover (hours)"), plotlyOutput("handover_step_plot", height = 320)),
+        card(card_header("Median wait by priority (hours)"), plotlyOutput("handover_priority_plot", height = 320)),
+        col_widths = c(7, 5)
+      ),
+      card(card_header("Handover summary"), DTOutput("handover_table"))
+    ),
+    nav_panel(
       "Data exploration",
       br(),
       p("Explore the selected source table. Profiling, missingness, duplicates, distributions, outliers, correlations and grouped summaries are calculated from the loaded data."),
@@ -333,6 +345,7 @@ server <- function(input, output, session) {
   output$monthly_plot <- renderPlotly({
     x <- filtered_submissions() |> mutate(month = lubridate::floor_date(received_date, "month")) |>
       count(month)
+    validate(need(nrow(x) > 0, "No submissions match these filters."))
     p <- ggplot(x, aes(month, n, group = 1, text = paste("Month:", month, "<br>Submissions:", n))) +
       geom_line(linewidth = 1, colour = "#176B87") + geom_point(size = 2, colour = "#176B87") +
       scale_y_continuous(labels = scales::comma) +
@@ -540,6 +553,76 @@ server <- function(input, output, session) {
 
   output$task_table <- renderDT({
     task_data() |> datatable(options = list(pageLength = 10, scrollX = TRUE), filter = "top")
+  })
+
+  # Same rule as the v_handover view: task ids are sequence_id * 10 + step, so
+  # task_id - 1 is the previous step. Computed here so the app needs no views.
+  handovers <- reactive({
+    tasks <- filtered_tasks()
+    previous <- tasks |>
+      filter(!is.na(completed_at)) |>
+      transmute(sequence_id, task_id = task_id + 1, from_task = task_name,
+                handed_over_at = completed_at)
+    tasks |>
+      filter(!is.na(started_at)) |>
+      inner_join(previous, by = c("sequence_id", "task_id")) |>
+      mutate(
+        step_order = task_id %% 10,
+        handover = paste(from_task, "to", task_name),
+        wait_hours = as.numeric(difftime(started_at, handed_over_at, units = "hours"))
+      )
+  })
+
+  handover_summary <- reactive({
+    handovers() |>
+      group_by(step_order, handover) |>
+      summarise(handovers = n(), median_hours = median(wait_hours),
+                p90_hours = unname(quantile(wait_hours, 0.9)), .groups = "drop") |>
+      arrange(step_order)
+  })
+
+  no_handovers <- "No handovers match these filters."
+
+  output$handover_kpis <- renderUI({
+    x <- handovers()
+    hours <- function(v) if (nrow(x)) sprintf("%.1f h", v) else "N/A"
+    layout_columns(
+      value_box("Handovers", scales::comma(nrow(x))),
+      value_box("Median wait", hours(median(x$wait_hours))),
+      value_box("90th percentile wait", hours(unname(quantile(x$wait_hours, 0.9))))
+    )
+  })
+
+  output$handover_step_plot <- renderPlotly({
+    x <- handover_summary()
+    validate(need(nrow(x) > 0, no_handovers))
+    p <- ggplot(x, aes(reorder(handover, -step_order), median_hours,
+                       text = paste0(handover, "<br>Median: ", round(median_hours, 1),
+                                     " h<br>Handovers: ", handovers))) +
+      geom_col(fill = "#176B87") + coord_flip() + labs(x = NULL, y = "Median hours")
+    ggplotly(p, tooltip = "text")
+  })
+
+  output$handover_priority_plot <- renderPlotly({
+    x <- handovers()
+    validate(need(nrow(x) > 0, no_handovers))
+    x <- x |>
+      group_by(priority) |>
+      summarise(median_hours = median(wait_hours), n = n(), .groups = "drop") |>
+      mutate(priority = factor(priority, levels = c("Low", "Medium", "High", "Critical")))
+    p <- ggplot(x, aes(priority, median_hours,
+                       text = paste0(priority, "<br>Median: ", round(median_hours, 1),
+                                     " h<br>Handovers: ", n))) +
+      geom_col(fill = "#2A9D8F") + labs(x = NULL, y = "Median hours")
+    ggplotly(p, tooltip = "text")
+  })
+
+  output$handover_table <- renderDT({
+    handover_summary() |>
+      transmute(Handover = handover, Count = handovers,
+                `Median hours` = round(median_hours, 1),
+                `90th percentile hours` = round(p90_hours, 1)) |>
+      datatable(options = list(dom = "t", ordering = FALSE, scrollX = TRUE), rownames = FALSE)
   })
 
   output$dataset_selector <- renderUI({

@@ -23,7 +23,16 @@ testServer(".", {
                     eda_group = "validation_result")
   for (id in c("numeric_dist_plot", "correlation_plot", "outlier_table", "group_summary")) check(id)
   session$setInputs(authority_filter_value = sort(data_state()$authorities$authority_name)[1])
-  for (id in c("kpi_row", "monthly_plot", "first_pass_plot", "rework_plot")) check(id)
+  for (id in c("kpi_row", "monthly_plot", "first_pass_plot", "rework_plot",
+               "handover_kpis", "handover_step_plot", "handover_table")) check(id)
+
+  # Filters that match nothing must give a message, not a crash.
+  session$setInputs(received_range = as.Date(c("1900-01-01", "1900-01-02")))
+  output$handover_kpis
+  for (id in c("monthly_plot", "handover_step_plot")) {
+    message <- tryCatch({ output[[id]]; "no message" }, error = conditionMessage)
+    if (!grepl("match these filters", message)) failures <- c(failures, paste0(id, " (empty): ", message))
+  }
 
   cat("Checked", length(outputs), "outputs\n")
   if (length(failures)) stop(paste(c("Failed outputs:", failures), collapse = "\n"))

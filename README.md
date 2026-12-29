@@ -253,6 +253,7 @@ The `r_dashboard/app.R` Shiny application includes:
 - eCTD sequence lifecycle and milestone analysis.
 - Validation quality and first-pass outcome analysis.
 - Publishing workload, rework and overdue task analysis.
+- Handover waiting time between tasks, by step and priority.
 - Interactive EDA workbench for structure, missingness, distributions, correlations, outlier flags and grouped summaries.
 
 ### Complete exploratory data analysis

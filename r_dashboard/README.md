@@ -10,6 +10,7 @@ This Shiny dashboard connects to the PostgreSQL `regops` schema created by the r
 - eCTD lifecycle: sequence status, lifecycle operations, publishing duration, transmission and acknowledgement.
 - Validation quality: first-attempt outcomes, validation attempts, errors and warnings by tool.
 - Publishing productivity: task status, publisher workload, rework and overdue work.
+- Handovers: wait between one task and the next, by step and by priority.
 - Data exploration workbench: structure, skim profile, missingness, distinct counts, distributions, categorical frequencies, Pearson correlation, IQR outlier flags, grouped summaries and duplicate-row checks.
 
 ## 1. Create the database
