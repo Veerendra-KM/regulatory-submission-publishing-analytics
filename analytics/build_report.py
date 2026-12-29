@@ -127,6 +127,12 @@ def main():
     hbar("error_pareto.png", "Validation errors by type",
          [r["description"] for r in errors], [int(r["errors"]) for r in errors], 3.6)
 
+    handover = query("SELECT * FROM v_handover_by_step ORDER BY step_order")
+    for row in handover:
+        row["step"] = f"{row['from_task']} to {row['to_task']}"
+    hbar("handover_wait.png", "Median wait before the next task starts (hours)",
+         [r["step"] for r in handover], [float(r["median_hours"]) for r in handover], 3.6)
+
     quality = query("SELECT * FROM v_data_quality ORDER BY check_id")
 
     scorecard = query("SELECT * FROM v_authority_scorecard ORDER BY authority_code")
@@ -145,7 +151,11 @@ def main():
         + "\nOn time % counts Submitted and Acknowledged submissions only.\n\n"
         "## Open task ageing\n\n"
         + table(ageing, {"age_bucket": "Days overdue", "open_tasks": "Open tasks"})
-        + "\n## Validation outcomes by tool\n\n"
+        + "\n## Handover waiting time\n\n"
+        + table(handover, {"step": "Handover", "handovers": "Count",
+                           "median_hours": "Median hours", "p90_hours": "90th percentile hours"})
+        + "\nCalendar hours from one task's completion to the next task's start.\n\n"
+        "## Validation outcomes by tool\n\n"
         + table(tools, {"validation_tool": "Tool", "attempts": "Attempts", "failed": "Failed"})
         + "\n"
         "## Validation errors by type\n\n"

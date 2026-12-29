@@ -75,6 +75,7 @@ All records are synthetic training data.
 - `task_status`: Not Started, In Progress, Blocked, Completed or Cancelled.
 - `priority`: Low, Medium, High or Critical.
 - `start_date`, `due_date`, `completion_date`: Task dates.
+- `started_at`, `completed_at`: Task timestamps, on the same days as `start_date` and `completion_date`. A task starts only after the previous one in its sequence is completed.
 - `rework_count`: Synthetic rework count.
 
 ### `workflow_events`

@@ -182,11 +182,11 @@ All figures come from the synthetic dataset, so they show how the analysis works
 | ![Monthly submission intake](docs/images/monthly_intake.png) | ![Submissions by status](docs/images/submission_status.png) |
 | ![First-pass validation trend](docs/images/first_pass_trend.png) | ![Turnaround by authority](docs/images/turnaround_by_authority.png) |
 | ![Open task ageing](docs/images/open_task_ageing.png) | ![Rework by task type](docs/images/rework_by_task.png) |
-| ![Validation errors by type](docs/images/error_pareto.png) | |
+| ![Validation errors by type](docs/images/error_pareto.png) | ![Median wait between tasks](docs/images/handover_wait.png) |
 
 ### Data quality
 
-`tests/data_quality_checks.sql` runs 15 checks on sequence numbering, event chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
+`tests/data_quality_checks.sql` runs 17 checks on sequence numbering, event and task chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
 
 ### How the synthetic data behaves
 
@@ -196,6 +196,7 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - FDA and EMA work takes longer and fails first-pass validation more often.
 - First-pass failure is likelier for initial sequences and less experienced lead publishers.
 - Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
+- A sequence's seven tasks run one after another. Waits are longer before Publishing and Technical QC, and shorter for Critical work. Hours are calendar hours, with no weekends or working patterns.
 - The validation tool is assigned independently of the outcome.
 - Error codes (`SYN-001` to `SYN-007`) are invented, with broken links and PDF problems made the most common. They are not any authority's criteria.
 
@@ -233,6 +234,7 @@ Presenting this project? See the [walkthrough and likely questions](docs/project
 - What is the average publishing task duration?
 - Which tasks have overdue due dates?
 - How is open work distributed across publishers?
+- Where does work wait longest between tasks?
 - Which products have the most overdue submissions?
 
 ## Important modelling notes
@@ -268,7 +270,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Add timestamps fine enough to study handovers.
+2. Model working hours and weekends, so handover waits are not measured in calendar time.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.

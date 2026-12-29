@@ -23,10 +23,23 @@ On time % counts Submitted and Acknowledged submissions only.
 
 | Days overdue | Open tasks |
 |---|---|
-| Not yet due | 1492 |
-| 1-30 days | 70 |
+| Not yet due | 1486 |
+| 1-30 days | 68 |
 | 31-90 days | 75 |
 | 91-365 days | 29 |
+
+## Handover waiting time
+
+| Handover | Count | Median hours | 90th percentile hours |
+|---|---|---|---|
+| Document QC to Hyperlink QC | 7075 | 7.9 | 15.5 |
+| Hyperlink QC to PDF Processing | 7067 | 7.8 | 15.6 |
+| PDF Processing to XML Backbone | 7061 | 7.7 | 15.5 |
+| XML Backbone to Publishing | 7053 | 17.4 | 27.8 |
+| Publishing to Technical QC | 7041 | 17.3 | 27.8 |
+| Technical QC to Submission Package QC | 7035 | 7.9 | 15.6 |
+
+Calendar hours from one task's completion to the next task's start.
 
 ## Validation outcomes by tool
 
@@ -66,3 +79,5 @@ On time % counts Submitted and Acknowledged submissions only.
 | DQ13 | Milestone or completion dated after the reporting date | 0 |
 | DQ14 | Task completed after its sequence was published | 0 |
 | DQ15 | Error rows disagree with the attempt error count | 0 |
+| DQ16 | Task timestamps disagree with task dates | 0 |
+| DQ17 | Task started before the previous task was completed | 0 |

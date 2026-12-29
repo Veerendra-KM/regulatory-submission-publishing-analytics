@@ -25,6 +25,7 @@ This dashboard uses the synthetic PostgreSQL dataset in the `regops` schema. It 
    - `v_submission_overview`
    - `v_first_pass_validation`
    - `v_publishing_task_performance`
+   - `v_handover` (created by `database/analytics_views.sql`)
 6. Select **Transform Data** and check date and timestamp columns have the correct data types.
 7. Apply changes.
 
@@ -118,6 +119,7 @@ Visuals:
 - Completed tasks by publisher
 - Rework count by task type
 - Task status distribution
+- Median handover wait by next task (`v_handover[to_task]`, sorted by `step_order`)
 
 Use `publishing_tasks` and `publishers`.
 

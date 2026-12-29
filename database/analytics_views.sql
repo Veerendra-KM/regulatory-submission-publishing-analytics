@@ -102,6 +102,25 @@ FROM validation_errors e
 JOIN validation_error_codes c USING (error_code)
 GROUP BY c.error_code, c.category, c.description;
 
+-- One row per handover: a started task and the completed task before it in the
+-- same sequence. Task ids are sequence_id*10 + step, so task_id - 1 is the
+-- previous step. Waits are calendar hours.
+CREATE OR REPLACE VIEW v_handover AS
+SELECT t.sequence_id, t.task_id, (t.task_id % 10)::int AS step_order,
+       p.task_name AS from_task, t.task_name AS to_task, t.priority,
+       p.completed_at AS handed_over_at, t.started_at AS picked_up_at,
+       EXTRACT(EPOCH FROM t.started_at - p.completed_at) / 3600.0 AS wait_hours
+FROM publishing_tasks t
+JOIN publishing_tasks p ON p.sequence_id = t.sequence_id AND p.task_id = t.task_id - 1
+WHERE t.started_at IS NOT NULL AND p.completed_at IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_handover_by_step AS
+SELECT step_order, from_task, to_task, COUNT(*) AS handovers,
+       ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS median_hours,
+       ROUND(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS p90_hours
+FROM v_handover
+GROUP BY step_order, from_task, to_task;
+
 -- Data-quality checks. Every check is a rule that must be zero; CI fails otherwise.
 CREATE OR REPLACE VIEW v_data_quality AS
 SELECT 'DQ01' AS check_id, 'rule' AS kind, 'Sequence numbers not contiguous from 0' AS description,
@@ -159,4 +178,15 @@ UNION ALL
 SELECT 'DQ15', 'rule', 'Error rows disagree with the attempt error count',
        (SELECT COUNT(*) FROM validation_attempts va
           WHERE va.error_count <> (SELECT COUNT(*) FROM validation_errors e
-                                   WHERE e.validation_id = va.validation_id));
+                                   WHERE e.validation_id = va.validation_id))
+UNION ALL
+SELECT 'DQ16', 'rule', 'Task timestamps disagree with task dates',
+       (SELECT COUNT(*) FROM publishing_tasks
+          WHERE started_at::date IS DISTINCT FROM start_date
+             OR completed_at::date IS DISTINCT FROM completion_date)
+UNION ALL
+SELECT 'DQ17', 'rule', 'Task started before the previous task was completed',
+       (SELECT COUNT(*) FROM publishing_tasks t
+          JOIN publishing_tasks p ON p.sequence_id = t.sequence_id AND p.task_id = t.task_id - 1
+          WHERE t.started_at IS NOT NULL
+            AND (p.completed_at IS NULL OR t.started_at < p.completed_at));

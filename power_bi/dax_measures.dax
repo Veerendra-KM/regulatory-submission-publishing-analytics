@@ -156,3 +156,7 @@ Year = YEAR ( 'Date'[Date] )
 Month Number = MONTH ( 'Date'[Date] )
 Month = FORMAT ( 'Date'[Date], "MMM" )
 Year-Month = FORMAT ( 'Date'[Date], "YYYY-MM" )
+
+// Relate v_handover[task_id] to publishing_tasks[task_id].
+Median Handover Wait Hours =
+MEDIAN ( v_handover[wait_hours] )
