@@ -2,13 +2,17 @@
 
 Notes for presenting this project in about five minutes. All data is synthetic.
 
-## The story in five steps
+## The story in six steps
 
 1. **Problem.** Publishing teams need to see intake, delays, validation failures and open work in one place.
 2. **Model.** Submissions, sequences, validation attempts and tasks are separate grains, so counts are not inflated by joins.
 3. **Trust.** 18 data-quality rules run in CI before anyone reads a chart.
 4. **Insight.** Open the [dashboard](dashboard.html), filter to one authority, and compare its first-pass rate and on-time rate with the total.
-5. **Judgement.** Show the [first-pass model](first_pass_model.md) and explain how small its gain over a simple rule is, and why it must not guide real work.
+5. **Flow.** Open the Handovers tab of the [Shiny app](../r_dashboard/README.md). The median wait before Publishing and Technical QC is about 4.3 working hours, against about 2 at the other handovers, so that is where to ask questions first. The gap is designed into the data.
+
+![Handovers tab](images/shiny_handovers.png)
+
+6. **Judgement.** Show the [first-pass model](first_pass_model.md) and explain how small its gain over a simple rule is, and why it must not guide real work.
 
 ## Questions you are likely to get
 
@@ -17,6 +21,10 @@ Notes for presenting this project in about five minutes. All data is synthetic.
 **Why do FDA and EMA look slower?** The generator was written that way. It demonstrates that the analysis finds a pattern, not that the pattern exists in reality.
 
 **Why is the model's score modest?** The designed factors only shift failure odds moderately. Even the generator's own probabilities reach a limited ROC AUC, shown in the model report.
+
+**Why working hours and not elapsed time?** Elapsed time counts nights and weekends. Before Publishing and Technical QC the median is about 19 to 20 calendar hours but about 4.3 working hours, so the calendar figure mostly measures the clock. Public holidays are not modelled.
+
+**Does a long wait mean someone is slow?** No. It shows where work sits, not why. With real data the next step is to ask what the task is waiting for, such as a late document, a reviewer or a queue.
 
 **Why split by date instead of randomly?** A model is used on future work, so it should be tested on a later period.
 

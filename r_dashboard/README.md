@@ -4,6 +4,8 @@ This Shiny dashboard connects to the PostgreSQL `regops` schema created by the r
 
 ![Executive overview of the Shiny app](../docs/images/shiny_overview.png)
 
+![Handovers tab of the Shiny app](../docs/images/shiny_handovers.png)
+
 ## Contents
 
 - Executive overview: submission volume, submitted count, on-time rate, first-pass validation and workload.
