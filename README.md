@@ -134,6 +134,8 @@ erDiagram
     PUBLISHERS ||--o{ SUBMISSIONS : leads
     SUBMISSIONS ||--o{ ECTD_SEQUENCES : contains
     ECTD_SEQUENCES ||--o{ VALIDATION_ATTEMPTS : "validated by"
+    VALIDATION_ATTEMPTS ||--o{ VALIDATION_ERRORS : records
+    VALIDATION_ERROR_CODES ||--o{ VALIDATION_ERRORS : classifies
     ECTD_SEQUENCES ||--o{ PUBLISHING_TASKS : "worked through"
     PUBLISHERS ||--o{ PUBLISHING_TASKS : assigned
     SUBMISSIONS ||--o{ WORKFLOW_EVENTS : logs
@@ -180,10 +182,11 @@ All figures come from the synthetic dataset, so they show how the analysis works
 | ![Monthly submission intake](docs/images/monthly_intake.png) | ![Submissions by status](docs/images/submission_status.png) |
 | ![First-pass validation trend](docs/images/first_pass_trend.png) | ![Turnaround by authority](docs/images/turnaround_by_authority.png) |
 | ![Open task ageing](docs/images/open_task_ageing.png) | ![Rework by task type](docs/images/rework_by_task.png) |
+| ![Validation errors by type](docs/images/error_pareto.png) | ![Median wait between tasks](docs/images/handover_wait.png) |
 
 ### Data quality
 
-`tests/data_quality_checks.sql` runs 14 checks on sequence numbering, event chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
+`tests/data_quality_checks.sql` runs 18 checks on sequence numbering, event and task chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
 
 ### How the synthetic data behaves
 
@@ -193,11 +196,13 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - FDA and EMA work takes longer and fails first-pass validation more often.
 - First-pass failure is likelier for initial sequences and less experienced lead publishers.
 - Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
+- A sequence's seven tasks run one after another. Waits are longer before Publishing and Technical QC, and shorter for Critical work. Tasks start and finish only in working time, Monday to Friday, 09:00 to 17:00, and waits are counted in working hours. Sequence dates such as publication can still fall on a weekend, and public holidays are not modelled.
 - The validation tool is assigned independently of the outcome.
+- Error codes (`SYN-001` to `SYN-007`) are invented, with broken links and PDF problems made the most common. They are not any authority's criteria.
 
-The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 it scored ROC AUC 0.60 and accuracy 0.80, but sensitivity was 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
+The rework classifier picks up only part of the designed signal. In the CI run of 25 December 2026 on 3,000 submissions it scored ROC AUC 0.64 and accuracy 0.80, but sensitivity was below 0.01: at the default threshold it almost never predicts rework. About 80% of started tasks have none, so the accuracy is no better than always answering "no".
 
-Most submissions are already acknowledged, because the data covers almost three years and a sequence takes weeks.
+Most submissions are already acknowledged, because the data covers almost five years and a sequence takes weeks.
 
 ### Rebuild the charts
 
@@ -212,7 +217,7 @@ PGDATABASE=regulatory_analytics python analytics/build_dashboard.py
 
 ## First-pass failure model
 
-`r_dashboard/first_pass_model.R` fits a logistic regression to predict which sequences fail their first validation, and tests it on a later time period. It does **not** beat the simple comparisons, so it is a worked example of evaluating a model, not a tool to use. See the [results and charts](docs/first_pass_model.md).
+`r_dashboard/first_pass_model.R` fits a logistic regression to predict which sequences fail their first validation, and tests it on a later time period. On the current data it scores only slightly above a simple rule, so treat it as a worked example of evaluating a model. See the [results and charts](docs/first_pass_model.md).
 
 ```bash
 PGDATABASE=regulatory_analytics Rscript r_dashboard/first_pass_model.R
@@ -229,6 +234,7 @@ Presenting this project? See the [walkthrough and likely questions](docs/project
 - What is the average publishing task duration?
 - Which tasks have overdue due dates?
 - How is open work distributed across publishers?
+- Where does work wait longest between tasks?
 - Which products have the most overdue submissions?
 
 ## Important modelling notes
@@ -247,6 +253,7 @@ The `r_dashboard/app.R` Shiny application includes:
 - eCTD sequence lifecycle and milestone analysis.
 - Validation quality and first-pass outcome analysis.
 - Publishing workload, rework and overdue task analysis.
+- Handover waiting time between tasks, by step and priority.
 - Interactive EDA workbench for structure, missingness, distributions, correlations, outlier flags and grouped summaries.
 
 ### Complete exploratory data analysis
@@ -264,7 +271,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Add timestamps fine enough to study handovers.
+2. Add public holidays by region, and keep publication and transmission dates to working days.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.

@@ -58,6 +58,15 @@ All records are synthetic training data.
 - `validation_result`: Passed, Failed or Passed with Warnings.
 - `error_count`, `warning_count`: Synthetic issue counts.
 
+### `validation_errors`
+- `error_id`: Primary key.
+- `validation_id`: Validation attempt foreign key.
+- `error_code`: Error type foreign key.
+
+### `validation_error_codes`
+- `error_code`: Invented code, not an authority criterion.
+- `category`, `description`: What the error means.
+
 ### `publishing_tasks`
 - `task_id`: Primary key.
 - `sequence_id`: Sequence foreign key.
@@ -66,6 +75,7 @@ All records are synthetic training data.
 - `task_status`: Not Started, In Progress, Blocked, Completed or Cancelled.
 - `priority`: Low, Medium, High or Critical.
 - `start_date`, `due_date`, `completion_date`: Task dates.
+- `started_at`, `completed_at`: Task timestamps, on the same days as `start_date` and `completion_date`. A task starts only after the previous one in its sequence is completed.
 - `rework_count`: Synthetic rework count.
 
 ### `workflow_events`

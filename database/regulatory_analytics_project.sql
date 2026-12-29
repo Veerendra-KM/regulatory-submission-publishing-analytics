@@ -99,10 +99,13 @@ CREATE TABLE publishing_tasks (
     start_date       DATE,
     due_date         DATE,
     completion_date  DATE,
+    started_at       TIMESTAMP,
+    completed_at     TIMESTAMP,
     rework_count     INTEGER NOT NULL DEFAULT 0 CHECK (rework_count >= 0),
     CHECK (task_status IN ('Not Started','In Progress','Blocked','Completed','Cancelled')),
     CHECK (priority IN ('Low','Medium','High','Critical')),
-    CHECK (completion_date IS NULL OR start_date IS NULL OR completion_date >= start_date)
+    CHECK (completion_date IS NULL OR start_date IS NULL OR completion_date >= start_date),
+    CHECK (completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at)
 );
 
 -- 6. Workflow event log: auditable milestones and status transitions
@@ -119,6 +122,19 @@ CREATE TABLE workflow_events (
 CREATE TABLE dataset_info (
     as_of_date DATE NOT NULL
 );
+
+CREATE TABLE validation_error_codes (
+    error_code  TEXT PRIMARY KEY,
+    category    TEXT NOT NULL,
+    description TEXT NOT NULL
+);
+
+CREATE TABLE validation_errors (
+    error_id      BIGINT PRIMARY KEY,
+    validation_id BIGINT NOT NULL REFERENCES validation_attempts(validation_id) ON DELETE CASCADE,
+    error_code    TEXT NOT NULL REFERENCES validation_error_codes(error_code)
+);
+CREATE INDEX idx_validation_errors_validation ON validation_errors(validation_id);
 
 -- Useful indexes
 CREATE INDEX idx_submissions_received ON submissions(received_date);
@@ -171,7 +187,26 @@ CREATE FUNCTION rnd(key TEXT) RETURNS DOUBLE PRECISION
 LANGUAGE sql IMMUTABLE AS
 $$ SELECT (('x' || substr(md5(key), 1, 7))::bit(28)::int) / 268435456.0 $$;
 
--- 8. Plan 700 submission projects. Submission types follow the authority and
+-- Working time is Monday to Friday, 09:00 to 17:00. Public holidays are not
+-- modelled. This counts the working minutes from Monday 2001-01-01 to ts, so the
+-- difference of two results is the working time between two timestamps.
+CREATE FUNCTION working_minutes(ts TIMESTAMP) RETURNS BIGINT
+LANGUAGE sql IMMUTABLE AS
+$$ SELECT ((d / 7) * 5 + LEAST(d % 7, 5)) * 480
+          + CASE WHEN d % 7 < 5
+                 THEN LEAST(GREATEST(FLOOR(EXTRACT(EPOCH FROM ts::time) / 60)::int - 540, 0), 480)
+                 ELSE 0 END
+   FROM (SELECT ts::date - DATE '2001-01-01' AS d) x $$;
+
+-- The reverse: the timestamp at a working-minute count. A count on a day boundary
+-- is 17:00 when it ends a piece of work and 09:00 next working day when it starts one.
+CREATE FUNCTION working_time(m BIGINT, is_end BOOLEAN) RETURNS TIMESTAMP
+LANGUAGE sql IMMUTABLE AS
+$$ SELECT DATE '2001-01-01' + ((day / 5) * 7 + day % 5)::int
+          + TIME '09:00' + (m - day * 480) * INTERVAL '1 minute'
+   FROM (SELECT (m - is_end::int) / 480 AS day) x $$;
+
+-- 8. Plan 3,000 submission projects received from January 2022. Submission types follow the authority and
 --    product type: IND, NDA, BLA and Supplement are used only for FDA.
 CREATE TEMP TABLE plan_sub AS
 SELECT b.*,
@@ -195,12 +230,12 @@ FROM (
                     WHEN rnd('type' || g.n) < 0.72 THEN 'Renewal'
                     ELSE 'Response' END
            END AS submission_type,
-           DATE '2024-01-01' + floor(rnd('received' || g.n) * 1004)::int AS received_date
-    FROM generate_series(1,700) AS g(n)
+           DATE '2022-01-01' + floor(rnd('received' || g.n) * 1734)::int AS received_date
+    FROM generate_series(1,3000) AS g(n)
     JOIN products p ON p.product_id = 1 + ((g.n*7)%10)
 ) b;
 
--- 9. Plan 1-4 sequences per submission (1,750 records) as full timelines:
+-- 9. Plan 1-4 sequences per submission (7,500 records) as full timelines:
 --    start, publish, validate, transmit, acknowledge.
 CREATE TEMP TABLE plan_seq AS
 WITH base AS (
@@ -317,44 +352,87 @@ CROSS JOIN dataset_info d
 CROSS JOIN LATERAL generate_series(1, CASE WHEN q.first_fails THEN 2 ELSE 1 END) AS a(attempt_no)
 WHERE (CASE WHEN a.attempt_no = 1 THEN q.publish_on ELSE q.valid_on END) <= d.as_of_date;
 
--- 11. Seven tasks per sequence, spread across the planned-to-published window.
+-- 10b. One row per validation error. Codes are invented (SYN-...) and are not
+--      any authority's validation criteria. Their frequencies are designed in.
+INSERT INTO validation_error_codes VALUES
+    ('SYN-001', 'Navigation',     'Broken hyperlink or bookmark'),
+    ('SYN-002', 'PDF',            'PDF version or readability problem'),
+    ('SYN-003', 'XML',            'Invalid XML backbone'),
+    ('SYN-004', 'Content',        'Required document missing'),
+    ('SYN-005', 'File structure', 'File name or path rule broken'),
+    ('SYN-006', 'Integrity',      'Checksum mismatch'),
+    ('SYN-007', 'Lifecycle',      'Wrong lifecycle operation');
+
+INSERT INTO validation_errors (error_id, validation_id, error_code)
+SELECT va.validation_id*10 + e.k, va.validation_id,
+       CASE WHEN r.x < 0.30 THEN 'SYN-001' WHEN r.x < 0.50 THEN 'SYN-002'
+            WHEN r.x < 0.65 THEN 'SYN-003' WHEN r.x < 0.77 THEN 'SYN-004'
+            WHEN r.x < 0.87 THEN 'SYN-005' WHEN r.x < 0.94 THEN 'SYN-006'
+            ELSE 'SYN-007' END
+FROM validation_attempts va
+CROSS JOIN LATERAL generate_series(1, va.error_count) AS e(k)
+CROSS JOIN LATERAL (SELECT rnd('code' || va.validation_id || '-' || e.k) AS x) r;
+
+-- 11. Seven tasks per sequence, run one after another in the working time from
+--     the planned date to the publish date. Each task gets an equal slot: it
+--     first waits for handover, then is worked until the slot ends. Waits are
+--     longer before Publishing and Technical QC, and shorter for Critical work.
 --     Due dates assume a 10-day plan, so slower sequences finish tasks late.
 --     Rework is likelier for XML/hyperlink work and less experienced assignees,
 --     and only exists on tasks that have started.
 INSERT INTO publishing_tasks (
     task_id, sequence_id, assigned_to, task_name, task_status, priority,
-    start_date, due_date, completion_date, rework_count
+    start_date, due_date, completion_date, started_at, completed_at, rework_count
 )
 WITH task AS (
-    SELECT q.sequence_id, q.stopped, t.task_no, q.planned_date,
+    SELECT q.sequence_id, q.stopped, t.task_no,
            1 + ((q.sequence_id+t.task_no)%20) AS assigned_to,
            (ARRAY['Document QC','Hyperlink QC','PDF Processing','XML Backbone','Publishing','Technical QC','Submission Package QC'])[t.task_no] AS task_name,
-           q.planned_date + ((t.task_no-1) * COALESCE(q.publish_on - q.planned_date, 10)) / 7 AS begins,
-           q.planned_date + CEIL(t.task_no * COALESCE(q.publish_on - q.planned_date, 10) / 7.0)::int AS ends,
+           CASE WHEN rnd('prio' || q.sequence_id) < 0.08 THEN 'Critical'
+                WHEN rnd('prio' || q.sequence_id) < 0.28 THEN 'High'
+                WHEN rnd('prio' || q.sequence_id) < 0.65 THEN 'Medium' ELSE 'Low' END AS priority,
+           -- Working minutes at the start and end of the planned-to-published window.
+           working_minutes(q.planned_date::timestamp) AS window_start,
+           working_minutes(COALESCE(q.publish_on, q.planned_date + 10) + TIME '17:00') AS window_end,
            q.planned_date + CEIL(t.task_no * 10 / 7.0)::int AS due
     FROM plan_seq q
     CROSS JOIN generate_series(1,7) AS t(task_no)
-), state AS (
+), timed AS (
     SELECT task.*,
+           -- Share of the slot spent waiting before work starts.
+           (0.05 + 0.35 * rnd('wait' || sequence_id || '-' || task_no)
+              + CASE WHEN task_name IN ('Publishing','Technical QC') THEN 0.25 ELSE 0 END)
+           * CASE WHEN priority = 'Critical' THEN 0.5 ELSE 1 END AS wait_share
+    FROM task
+), stamped AS (
+    SELECT timed.*,
+           working_time(window_start + FLOOR((window_end - window_start)
+                          * (task_no - 1 + wait_share) / 7)::bigint, FALSE) AS begins_at,
+           working_time(window_start + (window_end - window_start) * task_no / 7, TRUE) AS ends_at
+    FROM timed
+), state AS (
+    SELECT stamped.*,
+           begins_at::date AS begins,
+           ends_at::date AS ends,
            CASE
              WHEN stopped = 'Cancelled' THEN 'Cancelled'
-             WHEN stopped = 'On Hold' AND begins <= d.as_of_date THEN 'Blocked'
+             -- A held sequence is stuck at its first task.
+             WHEN stopped = 'On Hold' AND task_no = 1 AND begins_at::date <= d.as_of_date THEN 'Blocked'
              WHEN stopped = 'On Hold' THEN 'Not Started'
-             WHEN ends <= d.as_of_date THEN 'Completed'
-             WHEN begins <= d.as_of_date THEN
+             WHEN ends_at::date <= d.as_of_date THEN 'Completed'
+             WHEN begins_at::date <= d.as_of_date THEN
                CASE WHEN rnd('block' || sequence_id || '-' || task_no) < 0.10 THEN 'Blocked' ELSE 'In Progress' END
              ELSE 'Not Started'
            END AS status
-    FROM task CROSS JOIN dataset_info d
+    FROM stamped CROSS JOIN dataset_info d
 )
 SELECT
-    s.sequence_id*10 + s.task_no, s.sequence_id, s.assigned_to, s.task_name, s.status,
-    CASE WHEN rnd('prio' || s.sequence_id) < 0.08 THEN 'Critical'
-         WHEN rnd('prio' || s.sequence_id) < 0.28 THEN 'High'
-         WHEN rnd('prio' || s.sequence_id) < 0.65 THEN 'Medium' ELSE 'Low' END,
+    s.sequence_id*10 + s.task_no, s.sequence_id, s.assigned_to, s.task_name, s.status, s.priority,
     CASE WHEN s.status IN ('Completed','In Progress','Blocked') THEN s.begins END,
     s.due,
     CASE WHEN s.status = 'Completed' THEN s.ends END,
+    CASE WHEN s.status IN ('Completed','In Progress','Blocked') THEN s.begins_at END,
+    CASE WHEN s.status = 'Completed' THEN s.ends_at END,
     CASE WHEN s.status IN ('Completed','In Progress','Blocked')
           AND rnd('rework' || s.sequence_id || '-' || s.task_no) <
               0.04 + (12 - p.experience_years) * 0.018

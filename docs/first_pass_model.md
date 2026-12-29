@@ -7,17 +7,17 @@ the relationships below were designed into the generator.
 
 - Target: the first validation attempt of a sequence fails.
 - Inputs, all known before publishing: sequence type, authority, lead publisher experience, publishing tool.
-- Logistic regression trained on 1175 sequences validated before 2026-01-01, tested on 429 validated from that date.
+- Logistic regression trained on 5925 sequences validated before 2026-01-01, tested on 1107 validated from that date.
 
 ## Results on the later period
 
 | Measure | Model | Comparison |
 |---|---|---|
-| ROC AUC (95% interval) | 0.57 (0.50 to 0.64) | 0.59 for the rule "initial sequences are riskier" |
+| ROC AUC (95% interval) | 0.62 (0.59 to 0.66) | 0.59 for the rule "initial sequences are riskier" |
 | ROC AUC of the generator's true probabilities | 0.62 | roughly the ceiling on this data |
-| Brier score, lower is better | 0.165 | 0.163 for always predicting the training failure rate |
-| Failures found by checking the riskiest 20% | 25% | 20% expected at random |
-| Failure rate inside that 20% | 26% | 21% overall |
+| Brier score, lower is better | 0.173 | 0.179 for always predicting the training failure rate |
+| Failures found by checking the riskiest 20% | 30% | 20% expected at random |
+| Failure rate inside that 20% | 35% | 23% overall |
 
 ![Gains chart](images/first_pass_gains.png)
 
@@ -25,7 +25,8 @@ the relationships below were designed into the generator.
 
 ## Verdict
 
-**Do not use this model to prioritise checks.** It does not beat the simple comparisons above.
+**A modest gain.** The model beats the simple comparisons on the later period.
+It is trained on synthetic data and must not guide real work.
 
 ## Limits
 

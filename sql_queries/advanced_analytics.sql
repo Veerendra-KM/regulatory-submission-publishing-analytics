@@ -81,3 +81,10 @@ SELECT publisher_name, open_tasks,
        ROUND(100.0*open_tasks/NULLIF(SUM(open_tasks) OVER (),0),2) AS workload_share_pct
 FROM workload
 ORDER BY open_tasks DESC;
+
+-- Handover waiting time by priority (requires database/analytics_views.sql).
+SELECT priority, COUNT(*) AS handovers,
+       ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS median_hours
+FROM regops.v_handover
+GROUP BY priority
+ORDER BY median_hours, priority;

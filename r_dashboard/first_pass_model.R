@@ -127,9 +127,15 @@ writeLines(c(
   "",
   "## Verdict",
   "",
-  paste0("**Do not use this model to prioritise checks.** It ",
-         if (brier < brier_base && auc(y, p) > rule_auc) "beats" else "does not beat",
-         " the simple comparisons above."),
+  if (brier >= brier_base || auc(y, p) <= rule_auc) {
+    "**Do not use this model.** It does not beat the simple comparisons above."
+  } else if (ci[1] <= rule_auc) {
+    paste("**A small, uncertain gain.** The model scores above the simple comparisons,",
+          "but its interval includes the simple rule's score.")
+  } else {
+    "**A modest gain.** The model beats the simple comparisons on the later period."
+  },
+  "It is trained on synthetic data and must not guide real work.",
   "",
   "## Limits",
   "",

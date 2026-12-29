@@ -20,10 +20,12 @@ This dashboard uses the synthetic PostgreSQL dataset in the `regops` schema. It 
    - `validation_attempts`
    - `publishing_tasks`
    - `workflow_events`
+   - `validation_errors` and `validation_error_codes` (relate errors to `validation_attempts` on validation_id, codes to errors on error_code)
    - `dataset_info` (the fixed reporting date; leave it unrelated to other tables)
    - `v_submission_overview`
    - `v_first_pass_validation`
    - `v_publishing_task_performance`
+   - `v_handover` (created by `database/analytics_views.sql`)
 6. Select **Transform Data** and check date and timestamp columns have the correct data types.
 7. Apply changes.
 
@@ -117,6 +119,7 @@ Visuals:
 - Completed tasks by publisher
 - Rework count by task type
 - Task status distribution
+- Median handover wait by next task (`v_handover[to_task]`, sorted by `step_order`)
 
 Use `publishing_tasks` and `publishers`.
 
@@ -132,7 +135,7 @@ Use `publishing_tasks` and `publishers`.
 
 ## 6. Data quality checks before publishing
 
-1. Confirm total submission count is 700.
+1. Confirm total submission count is 3,000.
 2. Confirm every submission has a valid product and authority.
 3. Confirm sequence numbers are unique within each submission.
 4. Confirm validation attempt numbers are unique within each sequence.

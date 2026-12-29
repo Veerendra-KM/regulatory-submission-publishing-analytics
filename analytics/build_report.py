@@ -123,6 +123,16 @@ def main():
     hbar("rework_by_task.png", "Started tasks with rework, by task type (%)",
          [r["task_name"] for r in rework], [float(r["rework_pct"]) for r in rework], 3.6)
 
+    errors = query("SELECT * FROM v_error_pareto ORDER BY errors DESC, error_code")
+    hbar("error_pareto.png", "Validation errors by type",
+         [r["description"] for r in errors], [int(r["errors"]) for r in errors], 3.6)
+
+    handover = query("SELECT * FROM v_handover_by_step ORDER BY step_order")
+    for row in handover:
+        row["step"] = f"{row['from_task']} to {row['to_task']}"
+    hbar("handover_wait.png", "Median wait before the next task starts (working hours)",
+         [r["step"] for r in handover], [float(r["median_hours"]) for r in handover], 3.6)
+
     quality = query("SELECT * FROM v_data_quality ORDER BY check_id")
 
     scorecard = query("SELECT * FROM v_authority_scorecard ORDER BY authority_code")
@@ -141,8 +151,19 @@ def main():
         + "\nOn time % counts Submitted and Acknowledged submissions only.\n\n"
         "## Open task ageing\n\n"
         + table(ageing, {"age_bucket": "Days overdue", "open_tasks": "Open tasks"})
-        + "\n## Validation outcomes by tool\n\n"
+        + "\n## Handover waiting time\n\n"
+        + table(handover, {"step": "Handover", "handovers": "Count",
+                           "median_hours": "Median working hours",
+                           "p90_hours": "90th percentile working hours",
+                           "median_calendar_hours": "Median calendar hours"})
+        + "\nTime from one task's completion to the next task's start. Working hours are "
+        "Monday to Friday, 09:00 to 17:00, without public holidays.\n\n"
+        "## Validation outcomes by tool\n\n"
         + table(tools, {"validation_tool": "Tool", "attempts": "Attempts", "failed": "Failed"})
+        + "\n"
+        "## Validation errors by type\n\n"
+        + table(errors, {"error_code": "Code", "description": "Error", "errors": "Errors",
+                         "share_pct": "Share %", "cumulative_pct": "Cumulative %"})
         + "\n"
         "## Data-quality checks\n\n"
         + table(quality, {"check_id": "Check", "description": "Description",
