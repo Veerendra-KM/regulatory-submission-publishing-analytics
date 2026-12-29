@@ -174,7 +174,7 @@ function render() {
     card('Planned-to-published days (sequences)', hist.length ? columns(hist, chartWidth(false), 1) : '<p>No published sequences.</p>',
       hist.length ? table(['Days', 'Sequences'], hist) : '') +
     card('Open tasks by publisher, top 10', bars(work.slice(0, 10)), table(['Publisher', 'Open tasks'], work)) +
-    card('Average wait between tasks (calendar hours)',
+    card('Average wait between tasks (working hours)',
       handover.length ? bars(handover, 0, 250, true) : '<p>No handovers.</p>',
       handover.length ? table(['Handover', 'Average hours'], handover) : '', true) +
     card('Validation errors by type', errors.length ? bars(errors, 0, 200, true) : '<p>No validation errors.</p>',

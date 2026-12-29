@@ -187,6 +187,25 @@ CREATE FUNCTION rnd(key TEXT) RETURNS DOUBLE PRECISION
 LANGUAGE sql IMMUTABLE AS
 $$ SELECT (('x' || substr(md5(key), 1, 7))::bit(28)::int) / 268435456.0 $$;
 
+-- Working time is Monday to Friday, 09:00 to 17:00. Public holidays are not
+-- modelled. This counts the working minutes from Monday 2001-01-01 to ts, so the
+-- difference of two results is the working time between two timestamps.
+CREATE FUNCTION working_minutes(ts TIMESTAMP) RETURNS BIGINT
+LANGUAGE sql IMMUTABLE AS
+$$ SELECT ((d / 7) * 5 + LEAST(d % 7, 5)) * 480
+          + CASE WHEN d % 7 < 5
+                 THEN LEAST(GREATEST(FLOOR(EXTRACT(EPOCH FROM ts::time) / 60)::int - 540, 0), 480)
+                 ELSE 0 END
+   FROM (SELECT ts::date - DATE '2001-01-01' AS d) x $$;
+
+-- The reverse: the timestamp at a working-minute count. A count on a day boundary
+-- is 17:00 when it ends a piece of work and 09:00 next working day when it starts one.
+CREATE FUNCTION working_time(m BIGINT, is_end BOOLEAN) RETURNS TIMESTAMP
+LANGUAGE sql IMMUTABLE AS
+$$ SELECT DATE '2001-01-01' + ((day / 5) * 7 + day % 5)::int
+          + TIME '09:00' + (m - day * 480) * INTERVAL '1 minute'
+   FROM (SELECT (m - is_end::int) / 480 AS day) x $$;
+
 -- 8. Plan 3,000 submission projects received from January 2022. Submission types follow the authority and
 --    product type: IND, NDA, BLA and Supplement are used only for FDA.
 CREATE TEMP TABLE plan_sub AS
@@ -354,11 +373,10 @@ FROM validation_attempts va
 CROSS JOIN LATERAL generate_series(1, va.error_count) AS e(k)
 CROSS JOIN LATERAL (SELECT rnd('code' || va.validation_id || '-' || e.k) AS x) r;
 
--- 11. Seven tasks per sequence, run one after another from 09:00 on the planned
---     date to 17:00 on the publish date. Each task gets an equal slot: it first
---     waits for handover, then is worked until the slot ends. Hours are calendar
---     hours; weekends and working patterns are not modelled. Waits are longer
---     before Publishing and Technical QC, and shorter for Critical work.
+-- 11. Seven tasks per sequence, run one after another in the working time from
+--     the planned date to the publish date. Each task gets an equal slot: it
+--     first waits for handover, then is worked until the slot ends. Waits are
+--     longer before Publishing and Technical QC, and shorter for Critical work.
 --     Due dates assume a 10-day plan, so slower sequences finish tasks late.
 --     Rework is likelier for XML/hyperlink work and less experienced assignees,
 --     and only exists on tasks that have started.
@@ -373,10 +391,9 @@ WITH task AS (
            CASE WHEN rnd('prio' || q.sequence_id) < 0.08 THEN 'Critical'
                 WHEN rnd('prio' || q.sequence_id) < 0.28 THEN 'High'
                 WHEN rnd('prio' || q.sequence_id) < 0.65 THEN 'Medium' ELSE 'Low' END AS priority,
-           q.planned_date + TIME '09:00' AS window_start,
-           -- One seventh of the planned-to-published window.
-           (COALESCE(q.publish_on - q.planned_date, 10) * INTERVAL '24 hours'
-              + INTERVAL '8 hours') / 7 AS slot,
+           -- Working minutes at the start and end of the planned-to-published window.
+           working_minutes(q.planned_date::timestamp) AS window_start,
+           working_minutes(COALESCE(q.publish_on, q.planned_date + 10) + TIME '17:00') AS window_end,
            q.planned_date + CEIL(t.task_no * 10 / 7.0)::int AS due
     FROM plan_seq q
     CROSS JOIN generate_series(1,7) AS t(task_no)
@@ -389,8 +406,9 @@ WITH task AS (
     FROM task
 ), stamped AS (
     SELECT timed.*,
-           DATE_TRUNC('minute', window_start + slot * (task_no - 1 + wait_share)) AS begins_at,
-           DATE_TRUNC('minute', window_start + slot * task_no) AS ends_at
+           working_time(window_start + FLOOR((window_end - window_start)
+                          * (task_no - 1 + wait_share) / 7)::bigint, FALSE) AS begins_at,
+           working_time(window_start + (window_end - window_start) * task_no / 7, TRUE) AS ends_at
     FROM timed
 ), state AS (
     SELECT stamped.*,

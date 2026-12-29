@@ -68,7 +68,7 @@ A submission and an eCTD sequence are not interchangeable. A single submission c
 | Publishing task backlog | Tasks with Not Started, In Progress or Blocked status |
 | Overdue task count | Open tasks with due date earlier than the reporting date |
 | Task duration | Days between task start and completion |
-| Handover wait | Calendar hours from one task's completion to the next task's start in the same sequence |
+| Handover wait | Working hours (Monday to Friday, 09:00 to 17:00) from one task's completion to the next task's start in the same sequence |
 | Rework | Sum or average of task rework_count |
 
 KPI definitions should always be agreed with the process owner before operational use. The definitions above are for this synthetic learning exercise.

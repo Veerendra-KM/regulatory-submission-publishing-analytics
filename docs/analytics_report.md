@@ -23,23 +23,23 @@ On time % counts Submitted and Acknowledged submissions only.
 
 | Days overdue | Open tasks |
 |---|---|
-| Not yet due | 1486 |
-| 1-30 days | 68 |
+| Not yet due | 1469 |
+| 1-30 days | 66 |
 | 31-90 days | 75 |
 | 91-365 days | 29 |
 
 ## Handover waiting time
 
-| Handover | Count | Median hours | 90th percentile hours |
-|---|---|---|---|
-| Document QC to Hyperlink QC | 7075 | 7.9 | 15.5 |
-| Hyperlink QC to PDF Processing | 7067 | 7.8 | 15.6 |
-| PDF Processing to XML Backbone | 7061 | 7.7 | 15.5 |
-| XML Backbone to Publishing | 7053 | 17.4 | 27.8 |
-| Publishing to Technical QC | 7041 | 17.3 | 27.8 |
-| Technical QC to Submission Package QC | 7035 | 7.9 | 15.6 |
+| Handover | Count | Median working hours | 90th percentile working hours | Median calendar hours |
+|---|---|---|---|---|
+| Document QC to Hyperlink QC | 7081 | 2.0 | 3.9 | 2.7 |
+| Hyperlink QC to PDF Processing | 7068 | 2.0 | 3.9 | 2.9 |
+| PDF Processing to XML Backbone | 7062 | 1.9 | 3.9 | 2.6 |
+| XML Backbone to Publishing | 7053 | 4.4 | 7.0 | 19.7 |
+| Publishing to Technical QC | 7040 | 4.3 | 7.0 | 19.4 |
+| Technical QC to Submission Package QC | 7033 | 2.0 | 3.9 | 2.7 |
 
-Calendar hours from one task's completion to the next task's start.
+Time from one task's completion to the next task's start. Working hours are Monday to Friday, 09:00 to 17:00, without public holidays.
 
 ## Validation outcomes by tool
 
@@ -81,3 +81,4 @@ Calendar hours from one task's completion to the next task's start.
 | DQ15 | Error rows disagree with the attempt error count | 0 |
 | DQ16 | Task timestamps disagree with task dates | 0 |
 | DQ17 | Task started before the previous task was completed | 0 |
+| DQ18 | Task timestamp outside working time | 0 |

@@ -130,7 +130,7 @@ def main():
     handover = query("SELECT * FROM v_handover_by_step ORDER BY step_order")
     for row in handover:
         row["step"] = f"{row['from_task']} to {row['to_task']}"
-    hbar("handover_wait.png", "Median wait before the next task starts (hours)",
+    hbar("handover_wait.png", "Median wait before the next task starts (working hours)",
          [r["step"] for r in handover], [float(r["median_hours"]) for r in handover], 3.6)
 
     quality = query("SELECT * FROM v_data_quality ORDER BY check_id")
@@ -153,8 +153,11 @@ def main():
         + table(ageing, {"age_bucket": "Days overdue", "open_tasks": "Open tasks"})
         + "\n## Handover waiting time\n\n"
         + table(handover, {"step": "Handover", "handovers": "Count",
-                           "median_hours": "Median hours", "p90_hours": "90th percentile hours"})
-        + "\nCalendar hours from one task's completion to the next task's start.\n\n"
+                           "median_hours": "Median working hours",
+                           "p90_hours": "90th percentile working hours",
+                           "median_calendar_hours": "Median calendar hours"})
+        + "\nTime from one task's completion to the next task's start. Working hours are "
+        "Monday to Friday, 09:00 to 17:00, without public holidays.\n\n"
         "## Validation outcomes by tool\n\n"
         + table(tools, {"validation_tool": "Tool", "attempts": "Attempts", "failed": "Failed"})
         + "\n"

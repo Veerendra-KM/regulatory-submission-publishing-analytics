@@ -6,7 +6,7 @@ Notes for presenting this project in about five minutes. All data is synthetic.
 
 1. **Problem.** Publishing teams need to see intake, delays, validation failures and open work in one place.
 2. **Model.** Submissions, sequences, validation attempts and tasks are separate grains, so counts are not inflated by joins.
-3. **Trust.** 17 data-quality rules run in CI before anyone reads a chart.
+3. **Trust.** 18 data-quality rules run in CI before anyone reads a chart.
 4. **Insight.** Open the [dashboard](dashboard.html), filter to one authority, and compare its first-pass rate and on-time rate with the total.
 5. **Judgement.** Show the [first-pass model](first_pass_model.md) and explain how small its gain over a simple rule is, and why it must not guide real work.
 

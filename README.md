@@ -186,7 +186,7 @@ All figures come from the synthetic dataset, so they show how the analysis works
 
 ### Data quality
 
-`tests/data_quality_checks.sql` runs 17 checks on sequence numbering, event and task chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
+`tests/data_quality_checks.sql` runs 18 checks on sequence numbering, event and task chronology, agreement between statuses and dates, and future-dated records. All must have zero violations, or CI fails.
 
 ### How the synthetic data behaves
 
@@ -196,7 +196,7 @@ The generator builds each sequence as one timeline up to a fixed reporting date 
 - FDA and EMA work takes longer and fails first-pass validation more often.
 - First-pass failure is likelier for initial sequences and less experienced lead publishers.
 - Rework is likelier for XML backbone and hyperlink tasks and less experienced assignees.
-- A sequence's seven tasks run one after another. Waits are longer before Publishing and Technical QC, and shorter for Critical work. Hours are calendar hours, with no weekends or working patterns.
+- A sequence's seven tasks run one after another. Waits are longer before Publishing and Technical QC, and shorter for Critical work. Tasks start and finish only in working time, Monday to Friday, 09:00 to 17:00, and waits are counted in working hours. Sequence dates such as publication can still fall on a weekend, and public holidays are not modelled.
 - The validation tool is assigned independently of the outcome.
 - Error codes (`SYN-001` to `SYN-007`) are invented, with broken links and PDF problems made the most common. They are not any authority's criteria.
 
@@ -271,7 +271,7 @@ Read [Advanced analytics documentation](r_dashboard/ADVANCED_ANALYTICS.md) and t
 ## Suggested next steps
 
 1. Validate row counts and referential integrity after loading.
-2. Model working hours and weekends, so handover waits are not measured in calendar time.
+2. Add public holidays by region, and keep publication and transmission dates to working days.
 3. Compare predictive models against simple baselines and validate on a later time period.
 4. Obtain approved representative data before interpreting any operational prediction.
 5. Extend the model with application numbers, markets, submission units, content plans and authority-specific metadata where appropriate.

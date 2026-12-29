@@ -104,12 +104,14 @@ GROUP BY c.error_code, c.category, c.description;
 
 -- One row per handover: a started task and the completed task before it in the
 -- same sequence. Task ids are sequence_id*10 + step, so task_id - 1 is the
--- previous step. Waits are calendar hours.
+-- previous step. wait_hours counts working time only (Monday to Friday, 09:00 to
+-- 17:00); calendar_hours includes nights and weekends.
 CREATE OR REPLACE VIEW v_handover AS
 SELECT t.sequence_id, t.task_id, (t.task_id % 10)::int AS step_order,
        p.task_name AS from_task, t.task_name AS to_task, t.priority,
        p.completed_at AS handed_over_at, t.started_at AS picked_up_at,
-       EXTRACT(EPOCH FROM t.started_at - p.completed_at) / 3600.0 AS wait_hours
+       (working_minutes(t.started_at) - working_minutes(p.completed_at)) / 60.0 AS wait_hours,
+       EXTRACT(EPOCH FROM t.started_at - p.completed_at) / 3600.0 AS calendar_hours
 FROM publishing_tasks t
 JOIN publishing_tasks p ON p.sequence_id = t.sequence_id AND p.task_id = t.task_id - 1
 WHERE t.started_at IS NOT NULL AND p.completed_at IS NOT NULL;
@@ -117,7 +119,9 @@ WHERE t.started_at IS NOT NULL AND p.completed_at IS NOT NULL;
 CREATE OR REPLACE VIEW v_handover_by_step AS
 SELECT step_order, from_task, to_task, COUNT(*) AS handovers,
        ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS median_hours,
-       ROUND(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS p90_hours
+       ROUND(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY wait_hours)::numeric, 1) AS p90_hours,
+       ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY calendar_hours)::numeric, 1)
+           AS median_calendar_hours
 FROM v_handover
 GROUP BY step_order, from_task, to_task;
 
@@ -189,4 +193,9 @@ SELECT 'DQ17', 'rule', 'Task started before the previous task was completed',
        (SELECT COUNT(*) FROM publishing_tasks t
           JOIN publishing_tasks p ON p.sequence_id = t.sequence_id AND p.task_id = t.task_id - 1
           WHERE t.started_at IS NOT NULL
-            AND (p.completed_at IS NULL OR t.started_at < p.completed_at));
+            AND (p.completed_at IS NULL OR t.started_at < p.completed_at))
+UNION ALL
+SELECT 'DQ18', 'rule', 'Task timestamp outside working time',
+       (SELECT COUNT(*) FROM publishing_tasks t
+          CROSS JOIN LATERAL (VALUES (t.started_at), (t.completed_at)) AS x(ts)
+          WHERE EXTRACT(ISODOW FROM x.ts) > 5 OR x.ts::time NOT BETWEEN '09:00' AND '17:00');

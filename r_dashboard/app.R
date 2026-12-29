@@ -172,11 +172,11 @@ ui <- page_sidebar(
     nav_panel(
       "Handovers",
       br(),
-      p("Wait from one task's completion to the next task's start in the same sequence, in calendar hours. Weekends and working patterns are not modelled."),
+      p("Wait from one task's completion to the next task's start in the same sequence. Working hours are Monday to Friday, 09:00 to 17:00, without public holidays."),
       uiOutput("handover_kpis"),
       layout_columns(
-        card(card_header("Median wait by handover (hours)"), plotlyOutput("handover_step_plot", height = 320)),
-        card(card_header("Median wait by priority (hours)"), plotlyOutput("handover_priority_plot", height = 320)),
+        card(card_header("Median wait by handover (working hours)"), plotlyOutput("handover_step_plot", height = 320)),
+        card(card_header("Median wait by priority (working hours)"), plotlyOutput("handover_priority_plot", height = 320)),
         col_widths = c(7, 5)
       ),
       card(card_header("Handover summary"), DTOutput("handover_table"))
@@ -555,6 +555,15 @@ server <- function(input, output, session) {
     task_data() |> datatable(options = list(pageLength = 10, scrollX = TRUE), filter = "top")
   })
 
+  # Working hours (Mon-Fri, 09:00-17:00) from Monday 2001-01-01, matching the
+  # working_minutes function in the database.
+  working_hours <- function(ts) {
+    days <- as.integer(as.Date(ts, tz = "UTC") - as.Date("2001-01-01"))
+    clock <- as.POSIXlt(ts, tz = "UTC")
+    in_day <- pmin(pmax(clock$hour + clock$min / 60 - 9, 0), 8)
+    (days %/% 7 * 5 + pmin(days %% 7, 5)) * 8 + ifelse(days %% 7 < 5, in_day, 0)
+  }
+
   # Same rule as the v_handover view: task ids are sequence_id * 10 + step, so
   # task_id - 1 is the previous step. Computed here so the app needs no views.
   handovers <- reactive({
@@ -569,7 +578,7 @@ server <- function(input, output, session) {
       mutate(
         step_order = task_id %% 10,
         handover = paste(from_task, "to", task_name),
-        wait_hours = as.numeric(difftime(started_at, handed_over_at, units = "hours"))
+        wait_hours = working_hours(started_at) - working_hours(handed_over_at)
       )
   })
 
